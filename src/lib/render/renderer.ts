@@ -51,13 +51,57 @@ function makeCanvas(w: number, h: number): HTMLCanvasElement {
 /** Render a single layer to its own RGBA canvas at field resolution. */
 function renderLayer(layer: Layer, fw: number, fh: number): HTMLCanvasElement {
   const field = generateField(layer, { width: fw, height: fh });
-  const lut = buildLut(layer.gradient);
+  const lut = lutFor(layer.gradient);
   const canvas = makeCanvas(fw, fh);
   const ctx = canvas.getContext("2d")!;
   const image = ctx.createImageData(fw, fh);
   applyGradientMap(field, lut, image.data);
   ctx.putImageData(image, 0, 0);
   return canvas;
+}
+
+/**
+ * Per-frame work is cached against the immutable state objects: the store
+ * replaces a layer (and its gradient array) wholesale on every edit, so a
+ * WeakMap keyed by the object is a precise dirty-check — untouched layers
+ * reuse their rendered canvas instead of regenerating field + LUT each rAF.
+ */
+interface LayerCacheEntry {
+  fw: number;
+  fh: number;
+  canvas: HTMLCanvasElement;
+  tintColor?: string;
+  tinted?: HTMLCanvasElement;
+}
+
+const layerCache = new WeakMap<Layer, LayerCacheEntry>();
+const lutCache = new WeakMap<Layer["gradient"], ReturnType<typeof buildLut>>();
+
+function lutFor(gradient: Layer["gradient"]): ReturnType<typeof buildLut> {
+  const hit = lutCache.get(gradient);
+  if (hit) return hit;
+  const lut = buildLut(gradient);
+  lutCache.set(gradient, lut);
+  return lut;
+}
+
+function layerEntryFor(layer: Layer, fw: number, fh: number): LayerCacheEntry {
+  const hit = layerCache.get(layer);
+  if (hit && hit.fw === fw && hit.fh === fh) return hit;
+  const entry: LayerCacheEntry = {
+    fw,
+    fh,
+    canvas: renderLayer(layer, fw, fh),
+  };
+  layerCache.set(layer, entry);
+  return entry;
+}
+
+function tintedFor(entry: LayerCacheEntry, color: string): HTMLCanvasElement {
+  if (entry.tinted && entry.tintColor === color) return entry.tinted;
+  entry.tinted = tintCanvas(entry.canvas, color);
+  entry.tintColor = color;
+  return entry.tinted;
 }
 
 /** Brightest gradient stop — used as the default glow colour. */
@@ -99,8 +143,14 @@ export function renderArtwork(
   const dims = ASPECT_DIMENSIONS[artwork.aspect];
   const width = opts.width ?? dims.width;
   const height = opts.height ?? dims.height;
-  target.width = width;
-  target.height = height;
+  // Setting width/height clears + resets the context even when unchanged.
+  if (target.width !== width) target.width = width;
+  if (target.height !== height) target.height = height;
+
+  // Effect radii (blur, shadow, glow) are authored in preset pixels; scale
+  // them to the actual output size so a downsized preview stays visually
+  // faithful to the full-resolution export.
+  const px = width / dims.width;
 
   const ctx = target.getContext("2d")!;
   ctx.clearRect(0, 0, width, height);
@@ -118,7 +168,7 @@ export function renderArtwork(
   for (const layer of artwork.layers) {
     if (!layer.visible || layer.opacity <= 0) continue;
 
-    const layerCanvas = renderLayer(layer, fw, fh);
+    const entry = layerEntryFor(layer, fw, fh);
 
     ctx.save();
     ctx.globalAlpha = layer.opacity;
@@ -126,15 +176,13 @@ export function renderArtwork(
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
 
-    const filters: string[] = [];
-    if (layer.blur > 0) filters.push(`blur(${layer.blur}px)`);
-    if (filters.length) ctx.filter = filters.join(" ");
+    if (layer.blur > 0) ctx.filter = `blur(${layer.blur * px}px)`;
 
     if (layer.shadow.enabled) {
       ctx.shadowColor = layer.shadow.color;
-      ctx.shadowBlur = layer.shadow.blur;
-      ctx.shadowOffsetX = layer.shadow.offsetX;
-      ctx.shadowOffsetY = layer.shadow.offsetY;
+      ctx.shadowBlur = layer.shadow.blur * px;
+      ctx.shadowOffsetX = layer.shadow.offsetX * px;
+      ctx.shadowOffsetY = layer.shadow.offsetY * px;
     }
 
     // Glow: an additive, blurred copy drawn beneath the crisp layer.
@@ -142,14 +190,13 @@ export function renderArtwork(
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
       ctx.globalAlpha = layer.opacity * layer.glow.intensity;
-      ctx.filter = `blur(${layer.glow.radius}px)`;
+      ctx.filter = `blur(${layer.glow.radius * px}px)`;
       const glowColor = layer.glow.color || brightestStop(layer);
-      const tinted = tintCanvas(layerCanvas, glowColor);
-      ctx.drawImage(tinted, 0, 0, width, height);
+      ctx.drawImage(tintedFor(entry, glowColor), 0, 0, width, height);
       ctx.restore();
     }
 
-    ctx.drawImage(layerCanvas, 0, 0, width, height);
+    ctx.drawImage(entry.canvas, 0, 0, width, height);
     ctx.restore();
   }
 
@@ -188,15 +235,22 @@ function applyVignette(
   ctx.restore();
 }
 
-function applyGrain(
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
-  amount: number,
-): void {
-  // Low-res grain tile, stretched — cheap and keeps a filmic texture.
-  const gw = Math.max(1, Math.round(w / 3));
-  const gh = Math.max(1, Math.round(h / 3));
+let grainCache: {
+  gw: number;
+  gh: number;
+  amount: number;
+  tile: HTMLCanvasElement;
+} | null = null;
+
+function grainTile(gw: number, gh: number, amount: number): HTMLCanvasElement {
+  if (
+    grainCache &&
+    grainCache.gw === gw &&
+    grainCache.gh === gh &&
+    grainCache.amount === amount
+  ) {
+    return grainCache.tile;
+  }
   const tile = makeCanvas(gw, gh);
   const tctx = tile.getContext("2d")!;
   const img = tctx.createImageData(gw, gh);
@@ -213,6 +267,20 @@ function applyGrain(
     img.data[o + 3] = 255;
   }
   tctx.putImageData(img, 0, 0);
+  grainCache = { gw, gh, amount, tile };
+  return tile;
+}
+
+function applyGrain(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  amount: number,
+): void {
+  // Low-res grain tile, stretched — cheap and keeps a filmic texture.
+  const gw = Math.max(1, Math.round(w / 3));
+  const gh = Math.max(1, Math.round(h / 3));
+  const tile = grainTile(gw, gh, amount);
   ctx.save();
   ctx.globalCompositeOperation = "overlay";
   ctx.imageSmoothingEnabled = false;
