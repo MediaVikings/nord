@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Nord is an **internal, browser-based editor for generating high-quality, vibrant, techy brand-abstract imagery** for digital use cases. An artwork is a stack of procedurally-generated layers composited on a canvas; every visual variable in the brief — gradient-map, sizing, depth, structure, glow, shadow, vignette, blur, opacity — is an editable field on the layer/artwork model. **Hard guardrails** enforce that only design-compliant, high-quality artwork can be exported. The UI is responsive for both desktop (three-pane) and mobile (stacked).
 
-Stack: Next.js 14 (App Router) · React 18 · TypeScript (strict) · Tailwind CSS · Zustand · Vitest. Rendering is plain Canvas 2D — no WebGL/three.js.
+Stack: Next.js 16 (App Router) · React 19 · TypeScript (strict) · Tailwind CSS 4 (CSS-first `@theme` in `globals.css`) · Zustand 5 · Vitest. Rendering is plain Canvas 2D — no WebGL/three.js.
 
 ## Commands
 
@@ -22,7 +22,7 @@ npx vitest run src/lib/editor/guardrails.test.ts        # single test file
 npx vitest run -t "off-brand"                            # single test by name
 ```
 
-There is no CI config yet. Before committing non-trivial changes run `npm run typecheck && npm run lint && npm run test`.
+CI (`.github/workflows/ci.yml`) runs typecheck + lint + test + build on push/PR. Before committing non-trivial changes run `npm run typecheck && npm run lint && npm run test`.
 
 ## Architecture
 
@@ -42,7 +42,7 @@ The defining idea: **structure supplies form (grayscale), the gradient-map suppl
 
 1. `structures.ts` — pure generators that fill a grayscale `Float32Array` field from a layer's structure/size/depth/detail/position (`radial`, `linear`, `conic`, `mesh`, `rings`, `noise`). DOM-free.
 2. `gradientMap.ts` — pure. `buildLut()` makes a 256-entry RGB LUT from gradient stops; `applyGradientMap()` maps a field → RGBA (alpha is driven by field value, which is what lets layers stack softly). Unit-tested.
-3. `renderer.ts` — **browser-only** compositor. Per visible layer: generate field → gradient-map → blur/glow/shadow → composite with opacity + blend mode; then artwork-level vignette and grain. Fields render at a capped internal resolution (`FIELD_LONG_EDGE`) and scale up to keep mobile interactive. `exportPng()` re-renders at full preset resolution.
+3. `renderer.ts` — **browser-only** compositor. Per visible layer: generate field → gradient-map → blur/glow/shadow → composite with opacity + blend mode; then artwork-level vignette and grain. Preview fields render at a capped internal resolution (`FIELD_LONG_EDGE`) with per-layer canvases cached against the immutable layer objects; `exportPng()` renders at full preset resolution with **uncapped 1:1 fields**. Effect radii are authored in preset pixels and scaled to the output size.
 
 When adding a visual variable: extend `types.ts` + `defaults.ts`, wire a control in `ControlPanel.tsx`, consume it in `renderer.ts` (or `structures.ts` if it changes form), and add a guardrail if it can produce non-compliant output.
 
@@ -67,8 +67,8 @@ A single Zustand store is the **only** place artwork state is mutated. Holds one
 - **Keep `src/lib` DOM-free.** Only `renderer.ts` and `src/components` may touch `document`/`<canvas>`. This is what keeps the core unit-testable without a DOM (Vitest runs in the `node` environment — see `vitest.config.ts`).
 - **Layer array order = stack order**, index 0 at the bottom. The layer list reverses for display; don't confuse the two.
 - Path alias `@/*` → `src/*`.
-- The editor chrome uses the dark `panel`/`ink`/`accent` Tailwind theme (see `tailwind.config.ts`); this is intentionally distinct from the artwork's brand palette in `palette.ts` — don't mix them.
+- The editor chrome uses the dark `panel`/`ink`/`accent` Tailwind theme (the `@theme` block in `src/app/globals.css`); this is intentionally distinct from the artwork's brand palette in `palette.ts` — don't mix them.
 
 ## Verifying visual changes
 
-`typecheck`/`lint`/`test` cover the pure core but **not** the canvas output. To confirm a rendering change actually works, run `npm run build && npm run start` and drive the page in a browser (headless Chromium is pre-installed at `/opt/pw-browsers/chromium_headless_shell-1194/...`; launch with `--no-sandbox --use-gl=swiftshader`). Check that the canvas has non-blank pixels and the console is error-free.
+`typecheck`/`lint`/`test` cover the pure core but **not** the canvas output. To confirm a rendering change actually works, run `npm run build && npm run start` and drive the page in a browser (Playwright's headless Chromium under `~/Library/Caches/ms-playwright/`; launch with `--no-sandbox --use-gl=swiftshader`). Check that the canvas has non-blank pixels and the console is error-free.

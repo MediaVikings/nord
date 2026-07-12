@@ -49,13 +49,13 @@ artwork can be exported.
 
 | Concern | Choice |
 | --- | --- |
-| Framework | Next.js 14 (App Router) |
-| UI | React 18, TypeScript (strict) |
-| Styling | Tailwind CSS |
-| State | Zustand (single store) |
+| Framework | Next.js 16 (App Router) |
+| UI | React 19, TypeScript (strict) |
+| Styling | Tailwind CSS 4 (CSS-first `@theme` in `globals.css`) |
+| State | Zustand 5 (single store) |
 | Rendering | Canvas 2D |
 | Tests | Vitest (node environment) |
-| Lint | ESLint (`next/core-web-vitals`) |
+| Lint | ESLint 9 flat config (`eslint-config-next/core-web-vitals`) |
 
 Path alias: `@/*` → `src/*`.
 
@@ -214,11 +214,13 @@ a swatch and still count as on-brand.
 
 | Function | Purpose |
 | --- | --- |
-| `hexToRgb(hex)` | Parse `#rgb`/`#rrggbb` → `{r,g,b}` (0..255) or `null`. |
+| `hexToRgb(hex)` | Parse `#rgb`/`#rrggbb` → `{r,g,b}` (0..255) or `null`. Leading `#` optional, whitespace trimmed; the whole string is validated (partial garbage like `#4c8dfg` is rejected). |
+| `parseColor(color)` | Parse hex *or* `rgb()`/`rgba()` → `{rgb, alpha}` or `null` (used for shadow colours). |
 | `colorDistance(a,b)` | Normalised Euclidean RGB distance (0..~1.732). |
 | `luminance(rgb)` | WCAG relative luminance (0..1). |
 | `contrastRatio(a,b)` | WCAG contrast ratio (1..21). |
-| `isOnBrand(hex, tol?)` | True if within `tol` of any swatch. |
+| `contrastRatioFromLuminance(la,lb)` | Contrast ratio from pre-computed luminances. |
+| `isOnBrand(hex, tol?)` / `isOnBrandRgb(rgb, tol?)` | True if within `tol` of any swatch. |
 | `nearestSwatch(hex)` | Closest brand swatch (for "snap to brand"). |
 
 ---
@@ -243,7 +245,7 @@ Per-kind sampling:
 | `radial` | `1 - distance` from centre. |
 | `linear` | projection onto the angle vector, remapped to 0..1. |
 | `conic` | angle around centre × `freq`, wrapped. |
-| `rings` | `sin(distance · freq)` bands. |
+| `rings` | `0.5 + 0.5·sin(2π · freq · distance)` bands. |
 | `mesh` | blended sinusoids + radial falloff (painterly mesh gradient). |
 | `noise` | fractal Brownian motion (`fbm`) of value-noise + falloff. |
 
@@ -263,19 +265,29 @@ identically every time — important for reproducible exports and stable tests.
 
 `renderArtwork(artwork, targetCanvas, opts?)`:
 
-1. Size the target to the aspect preset (or `opts` override); fill `background`.
-2. Compute a capped internal field size — `FIELD_LONG_EDGE = 512` on the long
-   edge — and scale layer canvases up to output size (keeps mobile interactive).
+1. Size the target to the aspect preset (or the `opts.width`/`opts.height`
+   override); fill `background`. Resizing is skipped when dims are unchanged.
+2. Compute the internal field size, capped at `opts.fieldLongEdge` (default
+   `FIELD_LONG_EDGE = 512`) on the long edge, and scale layer canvases up to
+   output size (keeps interactive editing cheap).
 3. For each **visible**, non-zero-opacity layer (bottom → top):
    `generateField` → `buildLut` → `applyGradientMap` into an offscreen canvas;
    then apply `blur` (`ctx.filter`), `shadow` (canvas shadow), and `glow` (an
-   additive `lighter` blurred, tinted copy drawn beneath); composite with
-   `globalAlpha = opacity` and the mapped blend mode.
-4. Artwork-level **vignette** (radial multiply) then **grain** (low-res noise
-   tile, `overlay`).
+   additive `lighter` blurred, tinted copy drawn beneath, with the shadow
+   state cleared so it isn't double-drawn); composite with `globalAlpha =
+   opacity` and the mapped blend mode. Effect radii (blur/shadow/glow) are
+   authored in preset pixels and scaled by the output-to-preset ratio, so a
+   downsized preview matches the export. Per-layer render work is cached
+   against the immutable layer objects (WeakMap) — untouched layers reuse
+   their canvas across frames.
+4. Artwork-level **vignette** (radial multiply) then **grain** (low-res tile
+   of RGB noise around mid-grey, composited with `overlay`; cached by size
+   and amount).
 
-`exportPng(artwork) → dataURL`: re-renders at **full preset resolution** (not
-the capped preview size) and returns a PNG data URL.
+`exportPng(artwork) → dataURL`: renders at full preset resolution with
+`fieldLongEdge` set to the long edge, so structure fields are generated **1:1**
+(the interactive 512px cap applies only to the live preview), and returns a
+PNG data URL.
 
 ---
 
@@ -293,11 +305,13 @@ Mutators / API:
 | `updateArtwork(patch)` | Shallow-merge artwork-level fields. |
 | `addLayer()` | Append a new layer (no-op at `LIMITS.maxLayers`); selects it. |
 | `removeLayer(id)` | Delete; reselects the top remaining layer if needed. |
-| `duplicateLayer(id)` | Insert a copy above the source (respects max). |
+| `duplicateLayer(id)` | Insert a deep copy (fresh id, cloned nested objects) above the source (respects max); selects the copy. |
 | `updateLayer(id, patch)` | Shallow-merge one layer. |
 | `moveLayer(id, "up"\|"down")` | Reorder within the stack array. |
 | `reset()` | Replace with a fresh `createArtwork()`. |
-| `violations()` | `evaluate(artwork)` — derived, not stored. |
+
+Guardrails are evaluated in the components (memoised per `artwork` reference)
+rather than through the store.
 
 `selectSelectedLayer(state)` is the selector the inspector uses.
 
@@ -338,11 +352,13 @@ violation clickable-to-select in the UI.
 | Code | Severity | Trigger |
 | --- | --- | --- |
 | `layers/too-many` | error | `layers.length > maxLayers` |
-| `layers/none-visible` | error | fewer than `minLayers` visible layers |
+| `layers/none-visible` | error | fewer than `minLayers` **effectively** visible layers (`visible` **and** `opacity >= minEffectiveOpacity` — a lone transparent layer cannot produce a compliant blank export) |
 | `palette/off-brand-background` | error | `background` not within palette tolerance |
 | `gradient/too-few-stops` | error | a layer gradient has `< minGradientStops` |
 | `palette/off-brand` | error | any gradient stop off-brand |
 | `palette/off-brand-glow` | error | enabled glow with an off-brand custom colour |
+| `palette/off-brand-shadow` | error | enabled shadow whose colour is off-brand or unparseable |
+| `state/invalid-value` | error | NaN / out-of-range numerics (layer opacity, blur, size, depth, detail, angle, position, gradient stop positions; artwork vignette, grain) |
 | `vignette/excessive` | warning | `vignette > maxVignette` |
 | `blur/total-excessive` | warning | Σ visible-layer blur `> maxTotalBlur` |
 | `background/degenerate` | warning | background sits at mid-grey (low depth) |
@@ -382,7 +398,7 @@ collapses to stacked panes under Tailwind's `lg` breakpoint for mobile.
 | Component | Responsibility |
 | --- | --- |
 | `Toolbar.tsx` | Aspect presets, artwork settings popover (background/vignette/grain), Reset, and **Export PNG — disabled until `isCompliant()`** (the hard-guardrail enforcement point). |
-| `EditorCanvas.tsx` | Subscribes to the whole artwork; repaints via `requestAnimationFrame` so slider drags stay smooth. Canvas drawn at preset resolution, CSS-fit to the stage. |
+| `EditorCanvas.tsx` | Subscribes to the whole artwork; repaints via `requestAnimationFrame` so slider drags stay smooth. Measures its stage (ResizeObserver) and draws at displayed size × `devicePixelRatio` (capped at preset resolution); the renderer scales effect radii so the preview matches the export. |
 | `LayerPanel.tsx` | The stack, rendered **top-of-stack first** (reversed). Visibility toggle, select, reorder, duplicate, delete; add is capped at `maxLayers`. |
 | `ControlPanel.tsx` | The inspector for the selected layer. Every editable variable wired straight to `updateLayer` — no local state. |
 | `GuardrailPanel.tsx` | Live violation readout (errors then warnings); clicking a layer-scoped violation selects that layer; shows a Compliant/blocking badge. |
@@ -426,9 +442,13 @@ src/
     render/  structures.ts  gradientMap.ts  renderer.ts
   state/
     store.ts
-tests: src/lib/editor/guardrails.test.ts · src/lib/render/gradientMap.test.ts
-config: next.config.mjs · tailwind.config.ts · postcss.config.mjs
-        tsconfig.json · vitest.config.ts · .eslintrc.json
+tests: src/lib/editor/guardrails.test.ts · palette.test.ts
+       src/lib/render/gradientMap.test.ts · structures.test.ts
+       src/state/store.test.ts
+config: next.config.mjs · postcss.config.mjs · tsconfig.json
+        vitest.config.ts · eslint.config.mjs (Tailwind 4 theme lives in
+        src/app/globals.css via @theme)
+ci:     .github/workflows/ci.yml (typecheck + lint + test + build)
 ```
 
 ---
@@ -455,9 +475,11 @@ config: next.config.mjs · tailwind.config.ts · postcss.config.mjs
 
 ## 12. Testing & verification
 
-- **Unit tests (Vitest, node env):** `guardrails.test.ts` (compliance,
-  off-brand, layer limits, blur/opacity warnings) and `gradientMap.test.ts`
-  (LUT build, interpolation, alpha-from-field). Pure core only — no DOM.
+- **Unit tests (Vitest, node env):** `guardrails.test.ts` (every rule code),
+  `palette.test.ts` (colour math, parsers, tolerance), `gradientMap.test.ts`
+  (LUT build/edge cases, alpha-from-field), `structures.test.ts` (determinism,
+  range, aspect correction), and `store.test.ts` (all mutators). Pure core +
+  store only — no DOM.
 - **What tests do NOT cover:** canvas output. Rendering changes are verified by
   `npm run build && npm run start` and driving the page in a browser
   (headless Chromium is pre-installed; launch with `--no-sandbox
@@ -478,11 +500,12 @@ Single test runs: `npx vitest run src/lib/editor/guardrails.test.ts` ·
 | `npm run dev` | Dev server (`http://localhost:3000`). |
 | `npm run build` | Production build (also type-checks). |
 | `npm run start` | Serve the production build. |
-| `npm run lint` | ESLint. |
+| `npm run lint` | ESLint (flat config, `eslint .`). |
 | `npm run typecheck` | `tsc --noEmit` (strict). |
 | `npm run test` / `test:watch` | Vitest. |
 
-No CI is configured yet (see §14).
+CI (`.github/workflows/ci.yml`) runs typecheck + lint + test + build on every
+push/PR to `main`. Node >= 22 is required (`engines` in `package.json`).
 
 ---
 
@@ -491,11 +514,14 @@ No CI is configured yet (see §14).
 - **No persistence** — artwork is in-memory only; reload loses work. Candidates:
   localStorage autosave, JSON export/import, or a backend.
 - **No undo/redo** — the store has no history stack.
-- **No CI** — add a GitHub Actions workflow (typecheck + lint + test + build).
 - **Placeholder brand spec** — `LIMITS`, `BRAND_PALETTE`, and `GRADIENT_PRESETS`
   are reasonable defaults, not the finalised brand system.
 - **Grain/vignette are artwork-level only** — not per-layer.
-- **Blur cost** — large `ctx.filter` blur radii at full export resolution can be
-  slow on low-end devices; the preview is capped but export is not.
+- **Export cost** — export renders fields 1:1 and runs `ctx.filter` blur at
+  full preset resolution, so it can take a moment on low-end devices. The
+  interactive preview renders at display size with capped fields and is cheap;
+  only the one-shot export pays full price.
+- **Main-thread rendering** — field generation is pure and could move to a
+  worker/OffscreenCanvas if profiling ever demands it.
 - **Single artwork** — no multi-artwork/gallery concept.
 ```
