@@ -1,6 +1,16 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+
+@theme {
+  /* Dark, techy chrome for the editor shell (distinct from artwork palette). */
+  --color-panel: #0d1117;
+  --color-panel-raised: #161b22;
+  --color-panel-line: #232a33;
+  --color-ink: #e6edf3;
+  --color-ink-dim: #8b949e;
+  --color-accent: #4c8dff;
+
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
 
 :root {
   color-scheme: dark;

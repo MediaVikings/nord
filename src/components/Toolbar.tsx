@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { isCompliant } from "@/lib/editor/guardrails";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { isCompliant, LIMITS } from "@/lib/editor/guardrails";
 import { exportPng } from "@/lib/render/renderer";
 import type { AspectPreset } from "@/lib/editor/types";
 import { useEditorStore } from "@/state/store";
@@ -25,8 +25,33 @@ export function Toolbar() {
   const updateArtwork = useEditorStore((s) => s.updateArtwork);
   const reset = useEditorStore((s) => s.reset);
   const [showSettings, setShowSettings] = useState(false);
+  const settingsRef = useRef<HTMLDivElement>(null);
+  const settingsButtonRef = useRef<HTMLButtonElement>(null);
 
-  const compliant = isCompliant(artwork);
+  // Dismiss the settings popover on Escape or a press outside it.
+  useEffect(() => {
+    if (!showSettings) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowSettings(false);
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (
+        !settingsRef.current?.contains(target) &&
+        !settingsButtonRef.current?.contains(target)
+      ) {
+        setShowSettings(false);
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [showSettings]);
+
+  const compliant = useMemo(() => isCompliant(artwork), [artwork]);
 
   const handleExport = () => {
     if (!compliant) return;
@@ -63,7 +88,10 @@ export function Toolbar() {
         ))}
 
         <button
+          ref={settingsButtonRef}
           type="button"
+          aria-expanded={showSettings}
+          aria-controls="artwork-settings"
           onClick={() => setShowSettings((v) => !v)}
           className="ml-2 rounded px-2 py-1 text-xs text-ink-dim hover:text-ink"
         >
@@ -92,11 +120,16 @@ export function Toolbar() {
       </div>
 
       {showSettings && (
-        <div className="absolute right-3 top-full mt-2 w-64 rounded-lg border border-panel-line bg-panel p-4 shadow-2xl">
+        <div
+          ref={settingsRef}
+          id="artwork-settings"
+          className="absolute right-3 top-full mt-2 w-64 rounded-lg border border-panel-line bg-panel p-4 shadow-2xl"
+        >
           <div className="flex flex-col gap-4">
             <SwatchPicker
               label="Background"
               value={artwork.background}
+              backgroundOnly
               onChange={(background) => updateArtwork({ background })}
             />
             <Slider
@@ -111,7 +144,7 @@ export function Toolbar() {
               label="Grain"
               value={artwork.grain}
               min={0}
-              max={0.4}
+              max={LIMITS.maxGrain}
               format={asPercent}
               onChange={(grain) => updateArtwork({ grain })}
             />

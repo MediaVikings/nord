@@ -11,19 +11,31 @@
 
 import { create } from "zustand";
 import { createArtwork, createLayer } from "@/lib/editor/defaults";
-import { evaluate, type Violation } from "@/lib/editor/guardrails";
 import { LIMITS } from "@/lib/editor/guardrails";
+import { applyMoodToArtwork, MOODS, type MoodId } from "@/lib/editor/moods";
 import type { Artwork, Layer } from "@/lib/editor/types";
 
 interface EditorState {
   artwork: Artwork;
   selectedLayerId: string | null;
 
+  /** Current slider positions of the mood macros (display state only). */
+  moodValues: Record<MoodId, number>;
+  /**
+   * Snapshot a mood drag lerps from. Frozen on the first tick of a drag (or a
+   * mood switch) so repeated ticks never compound; cleared by every manual
+   * mutator so hand edits become the new baseline.
+   */
+  moodBaseline: { id: MoodId; artwork: Artwork } | null;
+
   // selection
   selectLayer: (id: string | null) => void;
 
   // artwork-level
   updateArtwork: (patch: Partial<Artwork>) => void;
+
+  // mood macros
+  applyMood: (id: MoodId, value: number) => void;
 
   // layer-level
   addLayer: () => void;
@@ -32,25 +44,44 @@ interface EditorState {
   updateLayer: (id: string, patch: Partial<Layer>) => void;
   moveLayer: (id: string, direction: "up" | "down") => void;
   reset: () => void;
+}
 
-  // derived
-  violations: () => Violation[];
+function zeroMoodValues(): Record<MoodId, number> {
+  return Object.fromEntries(MOODS.map((m) => [m.id, 0])) as Record<
+    MoodId,
+    number
+  >;
 }
 
 function withLayers(artwork: Artwork, layers: Layer[]): Artwork {
   return { ...artwork, layers };
 }
 
-export const useEditorStore = create<EditorState>((set, get) => {
+export const useEditorStore = create<EditorState>((set) => {
   const initial = createArtwork();
   return {
     artwork: initial,
     selectedLayerId: initial.layers[initial.layers.length - 1]?.id ?? null,
+    moodValues: zeroMoodValues(),
+    moodBaseline: null,
 
     selectLayer: (id) => set({ selectedLayerId: id }),
 
     updateArtwork: (patch) =>
-      set((s) => ({ artwork: { ...s.artwork, ...patch } })),
+      set((s) => ({ artwork: { ...s.artwork, ...patch }, moodBaseline: null })),
+
+    applyMood: (id, value) =>
+      set((s) => {
+        const baseline =
+          s.moodBaseline?.id === id
+            ? s.moodBaseline
+            : { id, artwork: s.artwork };
+        return {
+          artwork: applyMoodToArtwork(baseline.artwork, id, value),
+          moodBaseline: baseline,
+          moodValues: { ...s.moodValues, [id]: value },
+        };
+      }),
 
     addLayer: () =>
       set((s) => {
@@ -62,6 +93,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
         return {
           artwork: withLayers(s.artwork, [...s.artwork.layers, layer]),
           selectedLayerId: layer.id,
+          moodBaseline: null,
         };
       }),
 
@@ -72,7 +104,11 @@ export const useEditorStore = create<EditorState>((set, get) => {
           s.selectedLayerId === id
             ? layers[layers.length - 1]?.id ?? null
             : s.selectedLayerId;
-        return { artwork: withLayers(s.artwork, layers), selectedLayerId };
+        return {
+          artwork: withLayers(s.artwork, layers),
+          selectedLayerId,
+          moodBaseline: null,
+        };
       }),
 
     duplicateLayer: (id) =>
@@ -81,8 +117,9 @@ export const useEditorStore = create<EditorState>((set, get) => {
         const index = s.artwork.layers.findIndex((l) => l.id === id);
         if (index === -1) return s;
         const source = s.artwork.layers[index];
+        const { id: _id, ...rest } = source;
         const copy = createLayer({
-          ...source,
+          ...structuredClone(rest),
           name: `${source.name} copy`,
         });
         const layers = [...s.artwork.layers];
@@ -90,6 +127,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
         return {
           artwork: withLayers(s.artwork, layers),
           selectedLayerId: copy.id,
+          moodBaseline: null,
         };
       }),
 
@@ -99,6 +137,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
           s.artwork,
           s.artwork.layers.map((l) => (l.id === id ? { ...l, ...patch } : l)),
         ),
+        moodBaseline: null,
       })),
 
     moveLayer: (id, direction) =>
@@ -109,7 +148,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
         const target = direction === "up" ? index + 1 : index - 1;
         if (target < 0 || target >= layers.length) return s;
         [layers[index], layers[target]] = [layers[target], layers[index]];
-        return { artwork: withLayers(s.artwork, layers) };
+        return { artwork: withLayers(s.artwork, layers), moodBaseline: null };
       }),
 
     reset: () => {
@@ -117,10 +156,10 @@ export const useEditorStore = create<EditorState>((set, get) => {
       set({
         artwork,
         selectedLayerId: artwork.layers[artwork.layers.length - 1]?.id ?? null,
+        moodValues: zeroMoodValues(),
+        moodBaseline: null,
       });
     },
-
-    violations: () => evaluate(get().artwork),
   };
 });
 

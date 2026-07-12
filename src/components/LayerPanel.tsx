@@ -47,7 +47,12 @@ export function LayerPanel() {
                 role="button"
                 tabIndex={0}
                 onClick={() => selectLayer(layer.id)}
-                onKeyDown={(e) => e.key === "Enter" && selectLayer(layer.id)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    selectLayer(layer.id);
+                  }
+                }}
                 className={`group mb-1 flex items-center gap-2 rounded-md px-2 py-2 text-sm transition ${
                   selected
                     ? "bg-panel-raised ring-1 ring-accent"
@@ -73,7 +78,11 @@ export function LayerPanel() {
                 <span className="text-[10px] uppercase text-ink-dim">
                   {layer.structure}
                 </span>
-                <div className="hidden gap-1 group-hover:flex">
+                <div
+                  className={`gap-1 group-focus-within:flex group-hover:flex ${
+                    selected ? "flex" : "hidden"
+                  }`}
+                >
                   <IconBtn label="Up" onClick={() => moveLayer(layer.id, "up")}>
                     ↑
                   </IconBtn>

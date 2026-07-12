@@ -9,10 +9,16 @@
  */
 
 import {
+  BACKGROUND_SWATCHES,
   contrastRatio,
+  contrastRatioFromLuminance,
   hexToRgb,
+  isBackgroundEligible,
   isOnBrand,
+  isOnBrandRgb,
   luminance,
+  nearestSwatch,
+  parseColor,
 } from "./palette";
 import type { Artwork, Layer } from "./types";
 
@@ -27,21 +33,69 @@ export interface Violation {
 
 /** Tunable limits. Central so the "quality bar" lives in one obvious place. */
 export const LIMITS = {
-  maxLayers: 8,
+  maxLayers: 6,
   minLayers: 1,
   /** A layer this transparent is invisible clutter — flag it. */
   minEffectiveOpacity: 0.04,
   /** Minimum WCAG contrast between background and the brightest layer colour. */
-  minBackgroundContrast: 1.6,
+  minBackgroundContrast: 1.9,
   /** Blur that erases all structure; beyond this a layer reads as a flat wash. */
-  maxBlur: 160,
+  maxBlur: 120,
   /** Sum of blur across layers — too much and the whole piece goes muddy. */
-  maxTotalBlur: 320,
+  maxTotalBlur: 260,
   /** Every gradient-map needs at least this many stops to read as a gradient. */
   minGradientStops: 2,
   /** Guard against a near-black wash swallowing the composition. */
-  maxVignette: 0.85,
+  maxVignette: 0.7,
+  /** Grain past this stops reading as texture and starts reading as noise. */
+  maxGrain: 0.3,
+  /** Visible layers should span at least this many distinct brand hues. */
+  minDistinctHues: 2,
 } as const;
+
+/**
+ * A layer only contributes to the artwork when it is both flagged visible and
+ * not effectively transparent — the renderer skips zero-opacity layers, so
+ * counting them as "visible" would let a blank artwork through the export gate.
+ */
+function isEffectivelyVisible(layer: Layer): boolean {
+  return layer.visible && layer.opacity >= LIMITS.minEffectiveOpacity;
+}
+
+/** True when `v` is a finite number within [lo, hi]. */
+function inRange(v: number, lo: number, hi: number): boolean {
+  return Number.isFinite(v) && v >= lo && v <= hi;
+}
+
+/**
+ * Range/finiteness backstop: NaN or out-of-range values silently skip the
+ * comparison-based rules (NaN fails every `<`/`>` check), so programmatic
+ * state could otherwise reach export with degenerate values.
+ */
+function checkLayerValues(layer: Layer): Violation[] {
+  const problems: string[] = [];
+  if (!inRange(layer.opacity, 0, 1)) problems.push("opacity");
+  if (!Number.isFinite(layer.blur) || layer.blur < 0) problems.push("blur");
+  if (!Number.isFinite(layer.size) || layer.size <= 0) problems.push("size");
+  if (!inRange(layer.depth, 0, 1)) problems.push("depth");
+  if (!inRange(layer.detail, 0, 1)) problems.push("detail");
+  if (!Number.isFinite(layer.angle)) problems.push("angle");
+  if (!inRange(layer.position.x, 0, 1) || !inRange(layer.position.y, 0, 1)) {
+    problems.push("position");
+  }
+  if (layer.gradient.some((s) => !inRange(s.position, 0, 1))) {
+    problems.push("gradient stop position");
+  }
+  if (problems.length === 0) return [];
+  return [
+    {
+      code: "state/invalid-value",
+      severity: "error",
+      message: `"${layer.name}" has out-of-range or non-finite values: ${problems.join(", ")}.`,
+      layerId: layer.id,
+    },
+  ];
+}
 
 /** Brightest stop luminance in a layer's gradient-map (0..1). */
 function peakLayerLuminance(layer: Layer): number {
@@ -85,6 +139,20 @@ function checkLayer(layer: Layer, background: string): Violation[] {
     });
   }
 
+  if (layer.shadow.enabled) {
+    const shadow = parseColor(layer.shadow.color);
+    if (!shadow || !isOnBrandRgb(shadow.rgb)) {
+      out.push({
+        code: "palette/off-brand-shadow",
+        severity: "error",
+        message: `"${layer.name}" shadow colour ${layer.shadow.color} is off-brand.`,
+        layerId: layer.id,
+      });
+    }
+  }
+
+  out.push(...checkLayerValues(layer));
+
   if (layer.visible && layer.opacity < LIMITS.minEffectiveOpacity) {
     out.push({
       code: "opacity/near-zero",
@@ -112,7 +180,7 @@ function checkLayer(layer: Layer, background: string): Violation[] {
     const peak = peakLayerLuminance(layer);
     if (bg) {
       const bgLum = luminance(bg);
-      const ratio = (Math.max(peak, bgLum) + 0.05) / (Math.min(peak, bgLum) + 0.05);
+      const ratio = contrastRatioFromLuminance(peak, bgLum);
       if (ratio < LIMITS.minBackgroundContrast) {
         out.push({
           code: "contrast/low-vs-background",
@@ -139,12 +207,12 @@ export function evaluate(artwork: Artwork): Violation[] {
     });
   }
 
-  const visibleCount = artwork.layers.filter((l) => l.visible).length;
+  const visibleCount = artwork.layers.filter(isEffectivelyVisible).length;
   if (visibleCount < LIMITS.minLayers) {
     out.push({
       code: "layers/none-visible",
       severity: "error",
-      message: "At least one layer must be visible.",
+      message: "At least one layer must be visible (and not fully transparent).",
     });
   }
 
@@ -154,6 +222,25 @@ export function evaluate(artwork: Artwork): Violation[] {
       severity: "error",
       message: `Background ${artwork.background} is off-brand.`,
     });
+  } else if (!isBackgroundEligible(artwork.background)) {
+    // Suppressed when the off-brand error already fired: one problem, one error.
+    const eligible = BACKGROUND_SWATCHES.map((s) => s.name).join(", ");
+    out.push({
+      code: "palette/background-not-eligible",
+      severity: "error",
+      message: `Background ${artwork.background} is a brand colour but not approved as a background. Use one of: ${eligible}.`,
+    });
+  }
+
+  const artworkProblems: string[] = [];
+  if (!inRange(artwork.vignette, 0, 1)) artworkProblems.push("vignette");
+  if (!inRange(artwork.grain, 0, 1)) artworkProblems.push("grain");
+  if (artworkProblems.length > 0) {
+    out.push({
+      code: "state/invalid-value",
+      severity: "error",
+      message: `Artwork has out-of-range or non-finite values: ${artworkProblems.join(", ")}.`,
+    });
   }
 
   if (artwork.vignette > LIMITS.maxVignette) {
@@ -162,6 +249,32 @@ export function evaluate(artwork: Artwork): Violation[] {
       severity: "warning",
       message: `Vignette (${Math.round(artwork.vignette * 100)}%) is dark enough to crush the edges.`,
     });
+  }
+
+  if (artwork.grain > LIMITS.maxGrain) {
+    out.push({
+      code: "grain/excessive",
+      severity: "warning",
+      message: `Grain (${Math.round(artwork.grain * 100)}%) is heavy enough to read as noise.`,
+    });
+  }
+
+  // A single-hue artwork reads flat; count distinct brand hues across the
+  // stops of every layer that actually contributes to the composition.
+  const visibleLayers = artwork.layers.filter(isEffectivelyVisible);
+  if (visibleLayers.length > 0) {
+    const hues = new Set(
+      visibleLayers.flatMap((l) =>
+        l.gradient.map((stop) => nearestSwatch(stop.color).name),
+      ),
+    );
+    if (hues.size < LIMITS.minDistinctHues) {
+      out.push({
+        code: "palette/monochrome",
+        severity: "warning",
+        message: "Artwork reads monochrome — add a second brand hue.",
+      });
+    }
   }
 
   const totalBlur = artwork.layers

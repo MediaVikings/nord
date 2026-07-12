@@ -6,6 +6,7 @@ import {
   type BlendMode,
   type StructureKind,
 } from "@/lib/editor/types";
+import { LIMITS } from "@/lib/editor/guardrails";
 import { GRADIENT_PRESETS } from "@/lib/editor/palette";
 import { selectSelectedLayer, useEditorStore } from "@/state/store";
 import { Select } from "./controls/Select";
@@ -134,7 +135,7 @@ export function ControlPanel() {
           label="Blur"
           value={layer.blur}
           min={0}
-          max={200}
+          max={LIMITS.maxBlur}
           step={1}
           format={asPx}
           onChange={(blur) => set({ blur })}
