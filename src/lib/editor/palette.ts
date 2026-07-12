@@ -84,21 +84,40 @@ export interface Rgb {
 /** Parse a #rgb / #rrggbb string into 0..255 channels. Returns null if invalid. */
 export function hexToRgb(hex: string): Rgb | null {
   const m = hex.trim().replace(/^#/, "");
+  // Validate the whole string up front: parseInt accepts a valid prefix
+  // ("5g" -> 5), which would silently mis-parse garbage into a wrong colour.
+  if (!/^(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(m)) return null;
   if (m.length === 3) {
-    const r = parseInt(m[0] + m[0], 16);
-    const g = parseInt(m[1] + m[1], 16);
-    const b = parseInt(m[2] + m[2], 16);
-    if ([r, g, b].some(Number.isNaN)) return null;
-    return { r, g, b };
+    return {
+      r: parseInt(m[0] + m[0], 16),
+      g: parseInt(m[1] + m[1], 16),
+      b: parseInt(m[2] + m[2], 16),
+    };
   }
-  if (m.length === 6) {
-    const r = parseInt(m.slice(0, 2), 16);
-    const g = parseInt(m.slice(2, 4), 16);
-    const b = parseInt(m.slice(4, 6), 16);
-    if ([r, g, b].some(Number.isNaN)) return null;
-    return { r, g, b };
-  }
-  return null;
+  return {
+    r: parseInt(m.slice(0, 2), 16),
+    g: parseInt(m.slice(2, 4), 16),
+    b: parseInt(m.slice(4, 6), 16),
+  };
+}
+
+/**
+ * Parse a hex or rgb()/rgba() colour into channels + alpha. Shadow colours are
+ * stored as rgba strings, so the guardrails need this wider parser to check
+ * them for brand compliance. Returns null if the string is unrecognisable.
+ */
+export function parseColor(color: string): { rgb: Rgb; alpha: number } | null {
+  const hex = hexToRgb(color);
+  if (hex) return { rgb: hex, alpha: 1 };
+  const m = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*([\d.]+)\s*)?\)$/.exec(
+    color.trim(),
+  );
+  if (!m) return null;
+  const [r, g, b] = [m[1], m[2], m[3]].map(Number);
+  if ([r, g, b].some((c) => c > 255)) return null;
+  const alpha = m[4] === undefined ? 1 : Number(m[4]);
+  if (!Number.isFinite(alpha) || alpha < 0 || alpha > 1) return null;
+  return { rgb: { r, g, b }, alpha };
 }
 
 /** Normalised Euclidean distance between two colours, in [0, ~1.732]. */
@@ -133,6 +152,14 @@ export function isOnBrand(
 ): boolean {
   const rgb = hexToRgb(hex);
   if (!rgb) return false;
+  return isOnBrandRgb(rgb, tolerance);
+}
+
+/** RGB variant of {@link isOnBrand}, for colours parsed from rgba() strings. */
+export function isOnBrandRgb(
+  rgb: Rgb,
+  tolerance: number = PALETTE_TOLERANCE,
+): boolean {
   return BRAND_PALETTE.some((s) => {
     const swatch = hexToRgb(s.hex);
     return swatch !== null && colorDistance(rgb, swatch) <= tolerance;
