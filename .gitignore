@@ -23,8 +23,16 @@ yarn-debug.log*
 yarn-error.log*
 
 # local env files
-.env*.local
+.env*
+!.env.example
 
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# ai tooling (kept local, not committed to the shared org repo)
+/.claude/
+/.agents/
+
+# browser automation / debug artifacts
+/.playwright-mcp/
