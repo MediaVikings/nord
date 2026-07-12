@@ -24,6 +24,6 @@ npm run dev        # http://localhost:3000
 
 ## Stack
 
-Next.js 14 (App Router) · React 18 · TypeScript · Tailwind CSS · Zustand · Canvas 2D · Vitest.
+Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS · Zustand · Canvas 2D · Vitest.
 
 See [`CLAUDE.md`](./CLAUDE.md) for architecture.
