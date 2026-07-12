@@ -39,7 +39,7 @@ export function GuardrailPanel() {
           All checks pass. Artwork is ready to export.
         </p>
       ) : (
-        <ul className="flex flex-col gap-1.5">
+        <ul className="scroll-thin flex max-h-40 flex-col gap-1.5 overflow-y-auto">
           {[...errors, ...warnings].map((v, i) => (
             <li key={`${v.code}-${i}`}>
               <button
