@@ -41,15 +41,15 @@ describe("hexToRgb", () => {
 
 describe("parseColor", () => {
   it("parses hex with alpha 1", () => {
-    expect(parseColor("#05070d")).toEqual({
-      rgb: { r: 5, g: 7, b: 13 },
+    expect(parseColor("#122023")).toEqual({
+      rgb: { r: 18, g: 32, b: 35 },
       alpha: 1,
     });
   });
 
   it("parses rgba() including the default shadow colour", () => {
-    expect(parseColor("rgba(5,7,13,0.55)")).toEqual({
-      rgb: { r: 5, g: 7, b: 13 },
+    expect(parseColor("rgba(18,32,35,0.55)")).toEqual({
+      rgb: { r: 18, g: 32, b: 35 },
       alpha: 0.55,
     });
   });
@@ -111,8 +111,8 @@ describe("isOnBrand", () => {
   });
 
   it("accepts drift inside the tolerance and rejects drift beyond it", () => {
-    // Electric #4c8dff nudged by 1 per channel — well inside 0.06.
-    expect(isOnBrand("#4d8efe")).toBe(true);
+    // Lavender #5c00e2 nudged by 1 per channel — well inside 0.06.
+    expect(isOnBrand("#5d01e3")).toBe(true);
     expect(isOnBrand("#00ff00")).toBe(false);
   });
 
@@ -121,22 +121,22 @@ describe("isOnBrand", () => {
   });
 
   it("honours a custom tolerance", () => {
-    expect(isOnBrand("#4d8efe", 0)).toBe(false);
-    expect(isOnBrand("#4c8dff", 0)).toBe(true);
+    expect(isOnBrand("#5d01e3", 0)).toBe(false);
+    expect(isOnBrand("#5c00e2", 0)).toBe(true);
     expect(PALETTE_TOLERANCE).toBeGreaterThan(0);
   });
 });
 
 describe("nearestSwatch", () => {
   it("returns the exact swatch for a swatch colour", () => {
-    expect(nearestSwatch("#22d3ee").name).toBe("Cyan");
+    expect(nearestSwatch("#e8fe41").name).toBe("Lime");
   });
 
   it("snaps a drifted colour to its closest swatch", () => {
-    expect(nearestSwatch("#4d8efe").name).toBe("Electric");
+    expect(nearestSwatch("#5d01e3").name).toBe("Lavender");
   });
 
   it("falls back to black-distance for unparseable input", () => {
-    expect(nearestSwatch("garbage").name).toBe("Void");
+    expect(nearestSwatch("garbage").name).toBe("Onyx");
   });
 });

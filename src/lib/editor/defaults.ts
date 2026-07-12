@@ -32,7 +32,7 @@ export function defaultShadow(): ShadowSettings {
     blur: 32,
     offsetX: 0,
     offsetY: 18,
-    color: "rgba(5,7,13,0.55)",
+    color: "rgba(18,32,35,0.55)",
   };
 }
 
@@ -72,7 +72,7 @@ export function createArtwork(overrides: Partial<Artwork> = {}): Artwork {
     id: nextId("art"),
     name: "Untitled artwork",
     aspect: "square",
-    background: "#05070d",
+    background: "#122023",
     vignette: 0.35,
     grain: 0.08,
     layers: [

@@ -48,7 +48,7 @@ describe("guardrails", () => {
 
   it("requires at least two gradient stops", () => {
     const artwork = baseArtwork();
-    artwork.layers[0].gradient = [{ color: "#4c8dff", position: 0 }];
+    artwork.layers[0].gradient = [{ color: "#5c00e2", position: 0 }];
     expect(
       evaluate(artwork).some((v) => v.code === "gradient/too-few-stops"),
     ).toBe(true);
@@ -129,9 +129,9 @@ describe("guardrails", () => {
     ).toBe(true);
   });
 
-  it("accepts the default near-Void rgba shadow", () => {
+  it("accepts the default Onyx rgba shadow", () => {
     const artwork = baseArtwork();
-    artwork.layers[0].shadow.enabled = true; // default rgba(5,7,13,0.55)
+    artwork.layers[0].shadow.enabled = true; // default rgba(18,32,35,0.55)
     expect(
       evaluate(artwork).some((v) => v.code === "palette/off-brand-shadow"),
     ).toBe(false);
@@ -153,10 +153,10 @@ describe("guardrails", () => {
 
   it("warns when a layer barely separates from the background", () => {
     const artwork = baseArtwork();
-    // Void-on-Void: gradient peaks at the background colour itself.
+    // Dark-on-dark: gradient peaks barely above the Onyx background.
     artwork.layers[1].gradient = [
-      { color: "#05070d", position: 0 },
-      { color: "#0d1117", position: 1 },
+      { color: "#122023", position: 0 },
+      { color: "#2e0071", position: 1 },
     ];
     expect(
       evaluate(artwork).some(

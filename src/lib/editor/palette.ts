@@ -4,29 +4,26 @@
  * The guardrails (see `guardrails.ts`) treat this list as the source of truth
  * for "design-compliant" colour: every gradient stop, background and glow
  * colour must sit within {@link PALETTE_TOLERANCE} of one of these swatches.
- * Curate the brand here — do not scatter hard-coded hex values through the UI.
+ * The swatch values come from the Figma design-token export at the repo root
+ * (`light.tokens.json`); curate which tokens are exposed in
+ * `tokens.ts` (`PALETTE_TOKENS`) — do not scatter hard-coded hex values
+ * through the UI.
  */
+
+import lightTokens from "../../../light.tokens.json";
+import { extractSwatches } from "./tokens";
 
 export interface Swatch {
   name: string;
   hex: string;
 }
 
-/** The canonical brand swatches. Vibrant, techy, high-chroma by design. */
-export const BRAND_PALETTE: Swatch[] = [
-  { name: "Void", hex: "#05070d" },
-  { name: "Ink", hex: "#0d1117" },
-  { name: "Electric", hex: "#4c8dff" },
-  { name: "Ultramarine", hex: "#2b3fff" },
-  { name: "Cyan", hex: "#22d3ee" },
-  { name: "Teal", hex: "#14b8a6" },
-  { name: "Violet", hex: "#8b5cf6" },
-  { name: "Magenta", hex: "#e935c1" },
-  { name: "Coral", hex: "#ff5c7a" },
-  { name: "Amber", hex: "#ffb347" },
-  { name: "Lime", hex: "#a3e635" },
-  { name: "Mist", hex: "#e6edf3" },
-];
+/**
+ * The canonical brand swatches, extracted from the design-token file at
+ * module load. A missing or malformed token throws here, failing the build
+ * and tests loudly rather than silently shrinking the palette.
+ */
+export const BRAND_PALETTE: Swatch[] = extractSwatches(lightTokens);
 
 /** How far (0..1 in normalised RGB distance) a colour may drift from a swatch. */
 export const PALETTE_TOLERANCE = 0.06;
@@ -39,38 +36,36 @@ export interface GradientPreset {
 /** Ready-made, on-brand gradient-maps offered in the UI. */
 export const GRADIENT_PRESETS: GradientPreset[] = [
   {
-    name: "Nebula",
+    name: "Ultraviolet",
     stops: [
-      { color: "#05070d", position: 0 },
-      { color: "#2b3fff", position: 0.45 },
-      { color: "#8b5cf6", position: 0.75 },
-      { color: "#e935c1", position: 1 },
+      { color: "#122023", position: 0 },
+      { color: "#2e0071", position: 0.35 },
+      { color: "#5c00e2", position: 0.7 },
+      { color: "#b89bf7", position: 1 },
     ],
   },
   {
-    name: "Signal",
+    name: "Volt",
     stops: [
-      { color: "#0d1117", position: 0 },
-      { color: "#14b8a6", position: 0.5 },
-      { color: "#22d3ee", position: 1 },
+      { color: "#122023", position: 0 },
+      { color: "#5c00e2", position: 0.45 },
+      { color: "#e8fe41", position: 1 },
     ],
   },
   {
-    name: "Aurora",
+    name: "Orchid",
     stops: [
-      { color: "#05070d", position: 0 },
-      { color: "#4c8dff", position: 0.4 },
-      { color: "#22d3ee", position: 0.7 },
-      { color: "#a3e635", position: 1 },
+      { color: "#2e0071", position: 0 },
+      { color: "#9e80ee", position: 0.55 },
+      { color: "#efe5fc", position: 1 },
     ],
   },
   {
-    name: "Ember",
+    name: "Halo",
     stops: [
-      { color: "#05070d", position: 0 },
-      { color: "#e935c1", position: 0.5 },
-      { color: "#ff5c7a", position: 0.78 },
-      { color: "#ffb347", position: 1 },
+      { color: "#122023", position: 0 },
+      { color: "#9e80ee", position: 0.5 },
+      { color: "#f3f7f8", position: 1 },
     ],
   },
 ];
