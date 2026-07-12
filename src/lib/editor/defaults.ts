@@ -46,7 +46,6 @@ export function createLayer(
   gradientIndex = 0,
 ): Layer {
   return {
-    id: nextId("layer"),
     name: overrides.name ?? "Layer",
     visible: true,
     structure: "radial" as StructureKind,
@@ -62,6 +61,8 @@ export function createLayer(
     opacity: 1,
     blend: "normal",
     ...overrides,
+    // Minted last so an accidental `id` in overrides can never alias two layers.
+    id: nextId("layer"),
   };
 }
 

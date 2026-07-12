@@ -25,12 +25,16 @@ import { generateField } from "./structures";
 /** Internal field resolution (long edge). Output canvas can be larger. */
 const FIELD_LONG_EDGE = 512;
 
-function fieldSizeFor(width: number, height: number): {
+function fieldSizeFor(
+  width: number,
+  height: number,
+  fieldLongEdge: number,
+): {
   fw: number;
   fh: number;
 } {
   const long = Math.max(width, height);
-  const scale = FIELD_LONG_EDGE / long;
+  const scale = Math.min(1, fieldLongEdge / long);
   return {
     fw: Math.max(1, Math.round(width * scale)),
     fh: Math.max(1, Math.round(height * scale)),
@@ -76,6 +80,11 @@ export interface RenderOptions {
   /** Override output dimensions; defaults to the artwork's aspect preset. */
   width?: number;
   height?: number;
+  /**
+   * Internal field resolution cap (long edge). Defaults to the interactive
+   * preview cap; export passes the full output size so fields render 1:1.
+   */
+  fieldLongEdge?: number;
 }
 
 /**
@@ -100,7 +109,11 @@ export function renderArtwork(
   ctx.fillStyle = artwork.background;
   ctx.fillRect(0, 0, width, height);
 
-  const { fw, fh } = fieldSizeFor(width, height);
+  const { fw, fh } = fieldSizeFor(
+    width,
+    height,
+    opts.fieldLongEdge ?? FIELD_LONG_EDGE,
+  );
 
   for (const layer of artwork.layers) {
     if (!layer.visible || layer.opacity <= 0) continue;
@@ -190,12 +203,14 @@ function applyGrain(
   const strength = amount * 255;
   for (let i = 0; i < gw * gh; i += 1) {
     // Deterministic per-pixel noise; seedless but stable for a given size.
-    const n = pseudoNoise(i) * strength;
+    // Noise lives in the RGB channels around mid-grey: `overlay` leaves the
+    // stack untouched at exactly 128 and darkens/lightens either side of it.
+    const n = 128 + (pseudoNoise(i) - 0.5) * strength;
     const o = i * 4;
-    img.data[o] = 128;
-    img.data[o + 1] = 128;
-    img.data[o + 2] = 128;
-    img.data[o + 3] = n;
+    img.data[o] = n;
+    img.data[o + 1] = n;
+    img.data[o + 2] = n;
+    img.data[o + 3] = 255;
   }
   tctx.putImageData(img, 0, 0);
   ctx.save();
@@ -234,6 +249,8 @@ function toCompositeOp(blend: Layer["blend"]): GlobalCompositeOperation {
 export function exportPng(artwork: Artwork): string {
   const dims = ASPECT_DIMENSIONS[artwork.aspect];
   const canvas = makeCanvas(dims.width, dims.height);
-  renderArtwork(artwork, canvas);
+  renderArtwork(artwork, canvas, {
+    fieldLongEdge: Math.max(dims.width, dims.height),
+  });
   return canvas.toDataURL("image/png");
 }

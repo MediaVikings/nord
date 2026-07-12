@@ -81,8 +81,9 @@ export const useEditorStore = create<EditorState>((set, get) => {
         const index = s.artwork.layers.findIndex((l) => l.id === id);
         if (index === -1) return s;
         const source = s.artwork.layers[index];
+        const { id: _id, ...rest } = source;
         const copy = createLayer({
-          ...source,
+          ...structuredClone(rest),
           name: `${source.name} copy`,
         });
         const layers = [...s.artwork.layers];
