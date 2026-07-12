@@ -11,12 +11,10 @@
  */
 
 import lightTokens from "../../../light.tokens.json";
-import { extractSwatches } from "./tokens";
+import { extractSwatches, type Swatch } from "./tokens";
 
-export interface Swatch {
-  name: string;
-  hex: string;
-}
+export type { Swatch, SwatchGroup } from "./tokens";
+export { SWATCH_GROUPS } from "./tokens";
 
 /**
  * The canonical brand swatches, extracted from the design-token file at
@@ -25,50 +23,80 @@ export interface Swatch {
  */
 export const BRAND_PALETTE: Swatch[] = extractSwatches(lightTokens);
 
+/** Swatches approved for use as the artwork background. */
+export const BACKGROUND_SWATCHES: Swatch[] = BRAND_PALETTE.filter(
+  (s) => s.backgroundEligible,
+);
+
 /** How far (0..1 in normalised RGB distance) a colour may drift from a swatch. */
-export const PALETTE_TOLERANCE = 0.06;
+export const PALETTE_TOLERANCE = 0.04;
+
+/**
+ * Look up a swatch by its display name. Throws on an unknown name — presets
+ * and moods reference swatches by name, and a typo should fail the build and
+ * tests loudly, matching `extractSwatches`.
+ */
+export function swatchByName(name: string): Swatch {
+  const swatch = BRAND_PALETTE.find((s) => s.name === name);
+  if (!swatch) {
+    throw new Error(`Unknown brand swatch "${name}".`);
+  }
+  return swatch;
+}
 
 export interface GradientPreset {
   name: string;
   stops: { color: string; position: number }[];
 }
 
-/** Ready-made, on-brand gradient-maps offered in the UI. */
-export const GRADIENT_PRESETS: GradientPreset[] = [
+/**
+ * Preset gradient-maps described by swatch *name*, so a change in the token
+ * export re-themes the presets automatically instead of drifting off-brand.
+ */
+const PRESET_SPECS: { name: string; stops: { swatch: string; position: number }[] }[] = [
   {
     name: "Ultraviolet",
     stops: [
-      { color: "#122023", position: 0 },
-      { color: "#2e0071", position: 0.35 },
-      { color: "#5c00e2", position: 0.7 },
-      { color: "#b89bf7", position: 1 },
+      { swatch: "Onyx", position: 0 },
+      { swatch: "Lavender 75", position: 0.35 },
+      { swatch: "Lavender", position: 0.7 },
+      { swatch: "Violet", position: 1 },
     ],
   },
   {
     name: "Volt",
     stops: [
-      { color: "#122023", position: 0 },
-      { color: "#5c00e2", position: 0.45 },
-      { color: "#e8fe41", position: 1 },
+      { swatch: "Onyx", position: 0 },
+      { swatch: "Lavender", position: 0.45 },
+      { swatch: "Lime", position: 1 },
     ],
   },
   {
     name: "Orchid",
     stops: [
-      { color: "#2e0071", position: 0 },
-      { color: "#9e80ee", position: 0.55 },
-      { color: "#efe5fc", position: 1 },
+      { swatch: "Lavender 75", position: 0 },
+      { swatch: "Violet 50", position: 0.55 },
+      { swatch: "Lavender 25", position: 1 },
     ],
   },
   {
     name: "Halo",
     stops: [
-      { color: "#122023", position: 0 },
-      { color: "#9e80ee", position: 0.5 },
-      { color: "#f3f7f8", position: 1 },
+      { swatch: "Onyx", position: 0 },
+      { swatch: "Violet 50", position: 0.5 },
+      { swatch: "Cloud", position: 1 },
     ],
   },
 ];
+
+/** Ready-made, on-brand gradient-maps offered in the UI. */
+export const GRADIENT_PRESETS: GradientPreset[] = PRESET_SPECS.map((spec) => ({
+  name: spec.name,
+  stops: spec.stops.map(({ swatch, position }) => ({
+    color: swatchByName(swatch).hex,
+    position,
+  })),
+}));
 
 export interface Rgb {
   r: number;
@@ -159,6 +187,19 @@ export function isOnBrandRgb(
   tolerance: number = PALETTE_TOLERANCE,
 ): boolean {
   return BRAND_PALETTE.some((s) => {
+    const swatch = hexToRgb(s.hex);
+    return swatch !== null && colorDistance(rgb, swatch) <= tolerance;
+  });
+}
+
+/** True when a colour is within tolerance of a background-eligible swatch. */
+export function isBackgroundEligible(
+  hex: string,
+  tolerance: number = PALETTE_TOLERANCE,
+): boolean {
+  const rgb = hexToRgb(hex);
+  if (!rgb) return false;
+  return BACKGROUND_SWATCHES.some((s) => {
     const swatch = hexToRgb(s.hex);
     return swatch !== null && colorDistance(rgb, swatch) <= tolerance;
   });

@@ -9,12 +9,15 @@
  */
 
 import {
+  BACKGROUND_SWATCHES,
   contrastRatio,
   contrastRatioFromLuminance,
   hexToRgb,
+  isBackgroundEligible,
   isOnBrand,
   isOnBrandRgb,
   luminance,
+  nearestSwatch,
   parseColor,
 } from "./palette";
 import type { Artwork, Layer } from "./types";
@@ -30,20 +33,24 @@ export interface Violation {
 
 /** Tunable limits. Central so the "quality bar" lives in one obvious place. */
 export const LIMITS = {
-  maxLayers: 8,
+  maxLayers: 6,
   minLayers: 1,
   /** A layer this transparent is invisible clutter — flag it. */
   minEffectiveOpacity: 0.04,
   /** Minimum WCAG contrast between background and the brightest layer colour. */
-  minBackgroundContrast: 1.6,
+  minBackgroundContrast: 1.9,
   /** Blur that erases all structure; beyond this a layer reads as a flat wash. */
-  maxBlur: 160,
+  maxBlur: 120,
   /** Sum of blur across layers — too much and the whole piece goes muddy. */
-  maxTotalBlur: 320,
+  maxTotalBlur: 260,
   /** Every gradient-map needs at least this many stops to read as a gradient. */
   minGradientStops: 2,
   /** Guard against a near-black wash swallowing the composition. */
-  maxVignette: 0.85,
+  maxVignette: 0.7,
+  /** Grain past this stops reading as texture and starts reading as noise. */
+  maxGrain: 0.3,
+  /** Visible layers should span at least this many distinct brand hues. */
+  minDistinctHues: 2,
 } as const;
 
 /**
@@ -215,6 +222,14 @@ export function evaluate(artwork: Artwork): Violation[] {
       severity: "error",
       message: `Background ${artwork.background} is off-brand.`,
     });
+  } else if (!isBackgroundEligible(artwork.background)) {
+    // Suppressed when the off-brand error already fired: one problem, one error.
+    const eligible = BACKGROUND_SWATCHES.map((s) => s.name).join(", ");
+    out.push({
+      code: "palette/background-not-eligible",
+      severity: "error",
+      message: `Background ${artwork.background} is a brand colour but not approved as a background. Use one of: ${eligible}.`,
+    });
   }
 
   const artworkProblems: string[] = [];
@@ -234,6 +249,32 @@ export function evaluate(artwork: Artwork): Violation[] {
       severity: "warning",
       message: `Vignette (${Math.round(artwork.vignette * 100)}%) is dark enough to crush the edges.`,
     });
+  }
+
+  if (artwork.grain > LIMITS.maxGrain) {
+    out.push({
+      code: "grain/excessive",
+      severity: "warning",
+      message: `Grain (${Math.round(artwork.grain * 100)}%) is heavy enough to read as noise.`,
+    });
+  }
+
+  // A single-hue artwork reads flat; count distinct brand hues across the
+  // stops of every layer that actually contributes to the composition.
+  const visibleLayers = artwork.layers.filter(isEffectivelyVisible);
+  if (visibleLayers.length > 0) {
+    const hues = new Set(
+      visibleLayers.flatMap((l) =>
+        l.gradient.map((stop) => nearestSwatch(stop.color).name),
+      ),
+    );
+    if (hues.size < LIMITS.minDistinctHues) {
+      out.push({
+        code: "palette/monochrome",
+        severity: "warning",
+        message: "Artwork reads monochrome — add a second brand hue.",
+      });
+    }
   }
 
   const totalBlur = artwork.layers

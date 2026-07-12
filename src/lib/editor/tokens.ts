@@ -7,13 +7,28 @@
  * breaks the build/tests loudly instead of silently shrinking the palette.
  */
 
-import type { Swatch } from "./palette";
+/** Picker grouping for a swatch: core brand, accent, or surface colour. */
+export type SwatchGroup = "Kern" | "Akzent" | "Fläche";
+
+export const SWATCH_GROUPS: SwatchGroup[] = ["Kern", "Akzent", "Fläche"];
+
+export interface Swatch {
+  name: string;
+  hex: string;
+  group: SwatchGroup;
+  /** May be used as the artwork background (enforced by a guardrail error). */
+  backgroundEligible: boolean;
+}
 
 export interface PaletteTokenEntry {
   /** Dot-separated path into the token tree, e.g. "brand.onyx". */
   path: string;
   /** Display name for the swatch in the editor UI. */
   name: string;
+  /** Which picker group the swatch renders under. */
+  group: SwatchGroup;
+  /** Whether the swatch may serve as the artwork background. */
+  backgroundEligible: boolean;
 }
 
 /**
@@ -22,16 +37,16 @@ export interface PaletteTokenEntry {
  * (bg/text/border roles) are intentionally left out.
  */
 export const PALETTE_TOKENS: PaletteTokenEntry[] = [
-  { path: "brand.onyx", name: "Onyx" },
-  { path: "MVG_Lavender_75", name: "Lavender 75" },
-  { path: "MVG_Lavender", name: "Lavender" },
-  { path: "accent.link-hover", name: "Violet 50" },
-  { path: "brand.violet", name: "Violet" },
-  { path: "brand.lime", name: "Lime" },
-  { path: "MVG_Lavender_25", name: "Lavender 25" },
-  { path: "brand.sand", name: "Sand" },
-  { path: "brand.cloud", name: "Cloud" },
-  { path: "bg.secondary", name: "White" },
+  { path: "brand.onyx", name: "Onyx", group: "Kern", backgroundEligible: true },
+  { path: "MVG_Lavender_75", name: "Lavender 75", group: "Kern", backgroundEligible: true },
+  { path: "MVG_Lavender", name: "Lavender", group: "Kern", backgroundEligible: false },
+  { path: "accent.link-hover", name: "Violet 50", group: "Akzent", backgroundEligible: false },
+  { path: "brand.violet", name: "Violet", group: "Akzent", backgroundEligible: false },
+  { path: "brand.lime", name: "Lime", group: "Akzent", backgroundEligible: false },
+  { path: "MVG_Lavender_25", name: "Lavender 25", group: "Fläche", backgroundEligible: true },
+  { path: "brand.sand", name: "Sand", group: "Fläche", backgroundEligible: true },
+  { path: "brand.cloud", name: "Cloud", group: "Fläche", backgroundEligible: true },
+  { path: "bg.secondary", name: "White", group: "Fläche", backgroundEligible: true },
 ];
 
 const HEX_PATTERN = /^#[0-9a-fA-F]{6}$/;
@@ -59,7 +74,7 @@ export function extractSwatches(
   tree: unknown,
   entries: PaletteTokenEntry[] = PALETTE_TOKENS,
 ): Swatch[] {
-  return entries.map(({ path, name }) => {
+  return entries.map(({ path, name, group, backgroundEligible }) => {
     const token = tokenAtPath(tree, path);
     if (!isRecord(token)) {
       throw new Error(`Design token "${path}" is missing from the token file.`);
@@ -81,6 +96,6 @@ export function extractSwatches(
         `Design token "${path}" has an invalid hex value: ${String(value.hex)}.`,
       );
     }
-    return { name, hex: value.hex.toLowerCase() };
+    return { name, hex: value.hex.toLowerCase(), group, backgroundEligible };
   });
 }

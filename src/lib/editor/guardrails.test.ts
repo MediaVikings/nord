@@ -167,6 +167,74 @@ describe("guardrails", () => {
     ).toBe(true);
   });
 
+  it("errors on a brand accent used as background (not background-eligible)", () => {
+    const artwork = baseArtwork();
+    artwork.background = "#e8fe41"; // Lime — on-brand, but an accent
+    const violations = evaluate(artwork);
+    expect(
+      violations.find((v) => v.code === "palette/background-not-eligible")
+        ?.severity,
+    ).toBe("error");
+    expect(isCompliant(artwork)).toBe(false);
+  });
+
+  it("reports a single error for an off-brand background (no double report)", () => {
+    const artwork = baseArtwork();
+    artwork.background = "#00ff00";
+    const violations = evaluate(artwork);
+    expect(
+      violations.some((v) => v.code === "palette/off-brand-background"),
+    ).toBe(true);
+    expect(
+      violations.some((v) => v.code === "palette/background-not-eligible"),
+    ).toBe(false);
+  });
+
+  it("accepts every background-eligible swatch as background", () => {
+    for (const hex of ["#122023", "#2e0071", "#efe5fc", "#f7f3f2", "#f3f7f8", "#ffffff"]) {
+      const artwork = baseArtwork();
+      artwork.background = hex;
+      expect(
+        evaluate(artwork).some(
+          (v) => v.code === "palette/background-not-eligible",
+        ),
+      ).toBe(false);
+    }
+  });
+
+  it("warns (not errors) when every visible stop is the same brand hue", () => {
+    const artwork = baseArtwork();
+    for (const layer of artwork.layers) {
+      layer.gradient = [
+        { color: "#5c00e2", position: 0 },
+        { color: "#5c00e2", position: 1 },
+      ];
+    }
+    const violation = evaluate(artwork).find(
+      (v) => v.code === "palette/monochrome",
+    );
+    expect(violation?.severity).toBe("warning");
+    expect(isCompliant(artwork)).toBe(true);
+  });
+
+  it("does not report monochrome when no layer is visible", () => {
+    const artwork = baseArtwork();
+    artwork.layers.forEach((l) => (l.visible = false));
+    expect(
+      evaluate(artwork).some((v) => v.code === "palette/monochrome"),
+    ).toBe(false);
+  });
+
+  it("warns on excessive grain", () => {
+    const artwork = baseArtwork();
+    artwork.grain = LIMITS.maxGrain + 0.05;
+    const violation = evaluate(artwork).find(
+      (v) => v.code === "grain/excessive",
+    );
+    expect(violation?.severity).toBe("warning");
+    expect(isCompliant(artwork)).toBe(true);
+  });
+
   it("errors on NaN and out-of-range layer values", () => {
     const artwork = baseArtwork();
     artwork.layers[0].opacity = Number.NaN;

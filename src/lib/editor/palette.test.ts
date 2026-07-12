@@ -1,15 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
+  BACKGROUND_SWATCHES,
   BRAND_PALETTE,
   colorDistance,
   contrastRatio,
   contrastRatioFromLuminance,
+  GRADIENT_PRESETS,
   hexToRgb,
+  isBackgroundEligible,
   isOnBrand,
   luminance,
   nearestSwatch,
   PALETTE_TOLERANCE,
   parseColor,
+  swatchByName,
 } from "./palette";
 
 describe("hexToRgb", () => {
@@ -124,6 +128,44 @@ describe("isOnBrand", () => {
     expect(isOnBrand("#5d01e3", 0)).toBe(false);
     expect(isOnBrand("#5c00e2", 0)).toBe(true);
     expect(PALETTE_TOLERANCE).toBeGreaterThan(0);
+  });
+});
+
+describe("swatchByName", () => {
+  it("resolves a known swatch", () => {
+    expect(swatchByName("Lime").hex).toBe("#e8fe41");
+  });
+
+  it("throws on an unknown name", () => {
+    expect(() => swatchByName("Chartreuse")).toThrow(/Chartreuse/);
+  });
+});
+
+describe("GRADIENT_PRESETS", () => {
+  it("uses only exact brand swatch hexes for every stop", () => {
+    const brandHexes = new Set(BRAND_PALETTE.map((s) => s.hex));
+    for (const preset of GRADIENT_PRESETS) {
+      for (const stop of preset.stops) {
+        expect(brandHexes.has(stop.color)).toBe(true);
+      }
+    }
+  });
+});
+
+describe("background eligibility", () => {
+  it("excludes the loud accents from the background set", () => {
+    const names = BACKGROUND_SWATCHES.map((s) => s.name);
+    expect(names).not.toContain("Lavender");
+    expect(names).not.toContain("Violet");
+    expect(names).not.toContain("Lime");
+    expect(names).toContain("Onyx");
+    expect(names).toContain("Sand");
+  });
+
+  it("accepts eligible backgrounds and rejects accents", () => {
+    expect(isBackgroundEligible("#122023")).toBe(true);
+    expect(isBackgroundEligible("#e8fe41")).toBe(false);
+    expect(isBackgroundEligible("not-a-colour")).toBe(false);
   });
 });
 

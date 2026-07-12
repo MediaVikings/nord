@@ -4,6 +4,7 @@ import { ControlPanel } from "@/components/ControlPanel";
 import { EditorCanvas } from "@/components/EditorCanvas";
 import { GuardrailPanel } from "@/components/GuardrailPanel";
 import { LayerPanel } from "@/components/LayerPanel";
+import { MoodPanel } from "@/components/MoodPanel";
 import { Toolbar } from "@/components/Toolbar";
 
 /**
@@ -21,6 +22,7 @@ export default function EditorPage() {
           <div className="flex-1 overflow-hidden">
             <LayerPanel />
           </div>
+          <MoodPanel />
           <GuardrailPanel />
         </aside>
 

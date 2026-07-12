@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { isCompliant } from "@/lib/editor/guardrails";
+import { isCompliant, LIMITS } from "@/lib/editor/guardrails";
 import { exportPng } from "@/lib/render/renderer";
 import type { AspectPreset } from "@/lib/editor/types";
 import { useEditorStore } from "@/state/store";
@@ -129,6 +129,7 @@ export function Toolbar() {
             <SwatchPicker
               label="Background"
               value={artwork.background}
+              backgroundOnly
               onChange={(background) => updateArtwork({ background })}
             />
             <Slider
@@ -143,7 +144,7 @@ export function Toolbar() {
               label="Grain"
               value={artwork.grain}
               min={0}
-              max={0.4}
+              max={LIMITS.maxGrain}
               format={asPercent}
               onChange={(grain) => updateArtwork({ grain })}
             />

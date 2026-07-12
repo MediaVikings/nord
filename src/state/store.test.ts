@@ -115,4 +115,50 @@ describe("editor store", () => {
     expect(s.artwork.layers.length).toBe(2);
     expect(s.selectedLayerId).toBe(s.artwork.layers[1].id);
   });
+
+  it("applyMood writes through to the underlying parameters", () => {
+    store().updateLayer(store().artwork.layers[0].id, { blur: 80 });
+    store().applyMood("fokussiert", 1);
+    expect(store().artwork.layers[0].blur).toBe(0);
+    expect(store().artwork.grain).toBe(0);
+    expect(store().moodValues.fokussiert).toBe(1);
+  });
+
+  it("applyMood does not compound across repeated ticks of one drag", () => {
+    store().applyMood("souveraen", 0.8);
+    const once = store().artwork;
+    store().applyMood("souveraen", 0.8);
+    expect(store().artwork).toEqual(once);
+  });
+
+  it("dragging back to zero within one drag restores the baseline", () => {
+    const original = store().artwork;
+    store().applyMood("nahbar", 1);
+    expect(store().artwork).not.toEqual(original);
+    store().applyMood("nahbar", 0);
+    expect(store().artwork).toEqual(original);
+  });
+
+  it("switching moods re-baselines: returning mood A to 0 keeps mood B's result", () => {
+    store().applyMood("lebendig", 1);
+    const afterB = store().artwork;
+    store().applyMood("souveraen", 0.5);
+    store().applyMood("souveraen", 0);
+    expect(store().artwork).toEqual(afterB);
+  });
+
+  it("a manual edit between mood ticks becomes the new baseline", () => {
+    store().applyMood("souveraen", 0.5);
+    const layerId = store().artwork.layers[0].id;
+    store().updateLayer(layerId, { angle: 123 });
+    store().applyMood("souveraen", 0.5);
+    expect(store().artwork.layers[0].angle).toBe(123);
+  });
+
+  it("reset clears mood values and baseline", () => {
+    store().applyMood("mutig", 1);
+    store().reset();
+    expect(store().moodValues.mutig).toBe(0);
+    expect(store().moodBaseline).toBeNull();
+  });
 });
