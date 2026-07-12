@@ -16,7 +16,7 @@ interface SwatchPickerProps {
 export function SwatchPicker({ label, value, onChange }: SwatchPickerProps) {
   return (
     <div className="select-none">
-      <div className="mb-1 text-xs uppercase tracking-wide text-ink-dim">
+      <div className="mb-2 text-xs uppercase tracking-wide text-muted-foreground">
         {label}
       </div>
       <div className="flex flex-wrap gap-1.5">
@@ -29,8 +29,8 @@ export function SwatchPicker({ label, value, onChange }: SwatchPickerProps) {
               title={swatch.name}
               aria-label={swatch.name}
               onClick={() => onChange(swatch.hex)}
-              className={`h-6 w-6 rounded-md ring-2 transition ${
-                active ? "ring-accent" : "ring-transparent hover:ring-panel-line"
+              className={`h-6 w-6 rounded-md ring-2 ring-offset-1 ring-offset-background transition ${
+                active ? "ring-primary" : "ring-transparent hover:ring-border"
               }`}
               style={{ backgroundColor: swatch.hex }}
             />
@@ -38,7 +38,7 @@ export function SwatchPicker({ label, value, onChange }: SwatchPickerProps) {
         })}
       </div>
       {!isOnBrand(value) && (
-        <p className="mt-1 text-xs text-rose-400">Off-brand: {value}</p>
+        <p className="mt-1 text-xs text-destructive">Off-brand: {value}</p>
       )}
     </div>
   );

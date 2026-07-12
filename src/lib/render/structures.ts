@@ -141,9 +141,115 @@ function sampleStructure(
       const falloff = clamp01(1 - Math.sqrt(dx * dx + dy * dy) * 0.4);
       return clamp01(v) * (0.35 + 0.65 * falloff);
     }
+    case "waves": {
+      // Wavefronts perpendicular to the angle, with a gentle lateral wobble so
+      // bands read organic rather than ruler-straight.
+      const along = dx * dirX + dy * dirY;
+      const across = -dx * dirY + dy * dirX;
+      const phase = (along + 0.35 * Math.sin(across * freq)) * freq * Math.PI;
+      return clamp01(0.5 + 0.5 * Math.sin(phase));
+    }
+    case "spiral": {
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      const ang = Math.atan2(dy, dx);
+      // Integer arm count keeps the field continuous across the -PI/PI seam.
+      const v = 0.5 + 0.5 * Math.sin(dist * freq * 4 - ang * 2);
+      const falloff = clamp01(1 - dist * 0.25);
+      return clamp01(v) * (0.35 + 0.65 * falloff);
+    }
+    case "interference": {
+      // Two ripple sources spaced along the angle direction.
+      const d1 = Math.hypot(dx - dirX * 0.5, dy - dirY * 0.5);
+      const d2 = Math.hypot(dx + dirX * 0.5, dy + dirY * 0.5);
+      const w = freq * Math.PI * 2;
+      const v = 0.5 + 0.25 * (Math.sin(d1 * w) + Math.sin(d2 * w));
+      const falloff = clamp01(1 - Math.sqrt(dx * dx + dy * dy) * 0.3);
+      return clamp01(v) * (0.35 + 0.65 * falloff);
+    }
+    case "hexagon": {
+      const { x: rx, y: ry } = rotate(dx, dy, dirX, dirY);
+      const qx = Math.abs(rx);
+      const qy = Math.abs(ry);
+      const d = Math.max(qx * 0.866025 + qy * 0.5, qy) - 0.9;
+      return shapeShade(d);
+    }
+    case "triangle": {
+      // Equilateral triangle as the intersection of three half-planes
+      // (circumradius 1, inradius 0.5); exact inside, close enough outside.
+      const { x: rx, y: ry } = rotate(dx, dy, dirX, dirY);
+      const d = Math.max(
+        ry - 0.5,
+        Math.max(-0.866025 * rx - 0.5 * ry, 0.866025 * rx - 0.5 * ry) - 0.5,
+      );
+      return shapeShade(d);
+    }
+    case "diamond": {
+      const { x: rx, y: ry } = rotate(dx, dy, dirX, dirY);
+      const d = Math.abs(rx) + Math.abs(ry) - 1;
+      return shapeShade(d);
+    }
+    case "star": {
+      // Five-point star: radius modulated by the angle around the centre.
+      const { x: rx, y: ry } = rotate(dx, dy, dirX, dirY);
+      const dist = Math.sqrt(rx * rx + ry * ry);
+      const ang = Math.atan2(ry, rx);
+      const radius = 0.55 + 0.4 * Math.cos(5 * ang);
+      return shapeShade(dist - radius);
+    }
+    case "cross": {
+      const { x: rx, y: ry } = rotate(dx, dy, dirX, dirY);
+      const w = 0.3;
+      const horizontal = Math.max(Math.abs(rx) - 1, Math.abs(ry) - w);
+      const vertical = Math.max(Math.abs(rx) - w, Math.abs(ry) - 1);
+      return shapeShade(Math.min(horizontal, vertical));
+    }
+    case "grid": {
+      // Thin bright lines on cell boundaries, fading out radially so the grid
+      // reads as an overlay graphic rather than wallpaper.
+      const { x: rx, y: ry } = rotate(dx, dy, dirX, dirY);
+      const cells = Math.max(1, freq * 0.75);
+      const gx = Math.abs(frac(rx * cells + 0.5) - 0.5);
+      const gy = Math.abs(frac(ry * cells + 0.5) - 0.5);
+      const line = Math.max(1 - gx / 0.08, 1 - gy / 0.08);
+      const dist = Math.sqrt(rx * rx + ry * ry);
+      const falloff = clamp01(1 - dist * 0.45);
+      return clamp01(line) * (0.25 + 0.75 * falloff);
+    }
+    case "orbits": {
+      // Thin concentric strokes plus a bright core, like an orbit diagram.
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      const t = Math.abs(frac(dist * freq * 0.75) - 0.5);
+      const ring = clamp01(1 - t / 0.08);
+      const core = clamp01(1 - dist * 5);
+      const falloff = clamp01(1 - dist * 0.35);
+      return clamp01(Math.max(ring * falloff, core));
+    }
     default:
       return 0;
   }
+}
+
+/** Rotate centre-relative coords by the layer angle (dir is its unit vector). */
+function rotate(
+  dx: number,
+  dy: number,
+  dirX: number,
+  dirY: number,
+): { x: number; y: number } {
+  return { x: dx * dirX + dy * dirY, y: -dx * dirY + dy * dirX };
+}
+
+/**
+ * Shade a signed distance into a field value: 0 outside the shape, rising from
+ * a soft edge toward 1 deep inside. The continuous ramp both antialiases the
+ * silhouette and gives the gradient-map a full range to colour.
+ */
+function shapeShade(d: number): number {
+  return clamp01(-d * 1.6);
+}
+
+function frac(v: number): number {
+  return v - Math.floor(v);
 }
 
 function clamp01(v: number): number {

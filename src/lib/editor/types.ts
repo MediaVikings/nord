@@ -10,12 +10,25 @@
 
 /** The generative form a layer is built from before any effects are applied. */
 export type StructureKind =
+  // Field shaders
   | "radial" // soft central bloom
   | "linear" // directional sweep
   | "conic" // angular / cone sweep
   | "mesh" // multi-point blended field
   | "rings" // concentric bands
-  | "noise"; // organic value noise field
+  | "noise" // organic value noise field
+  | "waves" // sinusoidal wavefronts along the angle
+  | "spiral" // rotating arm sweep
+  | "interference" // two-source ripple interference
+  // Shape icons (soft-edged geometric silhouettes)
+  | "hexagon"
+  | "triangle"
+  | "diamond"
+  | "star"
+  | "cross"
+  // Brand overlay graphics
+  | "grid" // techy line grid with radial falloff
+  | "orbits"; // thin concentric orbit strokes around a core
 
 export const STRUCTURE_KINDS: StructureKind[] = [
   "radial",
@@ -24,6 +37,16 @@ export const STRUCTURE_KINDS: StructureKind[] = [
   "mesh",
   "rings",
   "noise",
+  "waves",
+  "spiral",
+  "interference",
+  "hexagon",
+  "triangle",
+  "diamond",
+  "star",
+  "cross",
+  "grid",
+  "orbits",
 ];
 
 /** Compositing mode used when a layer is drawn onto the stack below it. */

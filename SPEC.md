@@ -167,8 +167,10 @@ use the layer's brightest stop) }`.
 
 ### 3.3 Enumerations
 
-- `StructureKind` (`STRUCTURE_KINDS`): `radial`, `linear`, `conic`, `mesh`,
-  `rings`, `noise`.
+- `StructureKind` (`STRUCTURE_KINDS`): field shaders `radial`, `linear`,
+  `conic`, `mesh`, `rings`, `noise`, `waves`, `spiral`, `interference`;
+  shape icons `hexagon`, `triangle`, `diamond`, `star`, `cross`; brand
+  overlay graphics `grid`, `orbits`.
 - `BlendMode` (`BLEND_MODES`): `normal`, `screen`, `lighten`, `color-dodge`,
   `overlay`, `soft-light`, `multiply`. Mapped to `GlobalCompositeOperation` in
   `renderer.ts` (`normal` → `source-over`).
@@ -248,6 +250,12 @@ Per-kind sampling:
 | `rings` | `0.5 + 0.5·sin(2π · freq · distance)` bands. |
 | `mesh` | blended sinusoids + radial falloff (painterly mesh gradient). |
 | `noise` | fractal Brownian motion (`fbm`) of value-noise + falloff. |
+| `waves` | sinusoidal wavefronts along the angle with a lateral wobble. |
+| `spiral` | two-arm `sin(distance·freq·4 − angle·2)` sweep + falloff. |
+| `interference` | ripples from two sources spaced along the angle, summed. |
+| `hexagon` / `triangle` / `diamond` / `star` / `cross` | signed-distance silhouettes, rotated by `angle`; the field ramps from 0 at the soft edge to 1 deep inside (`shapeShade`), so the gradient-map shades the icon. |
+| `grid` | thin bright lines on cell boundaries (`freq`-scaled), radial falloff. |
+| `orbits` | thin concentric strokes + bright core, faded radially. |
 
 Noise is deterministic (seedless `hash2`/`valueNoise`), so a given layer renders
 identically every time — important for reproducible exports and stable tests.
@@ -308,6 +316,7 @@ Mutators / API:
 | `duplicateLayer(id)` | Insert a deep copy (fresh id, cloned nested objects) above the source (respects max); selects the copy. |
 | `updateLayer(id, patch)` | Shallow-merge one layer. |
 | `moveLayer(id, "up"\|"down")` | Reorder within the stack array. |
+| `randomize()` | Replace the composition via `randomizeArtwork` (`src/lib/editor/randomize.ts`) — a pure, injectable-RNG generator that keeps id/name/aspect and mints 2–4 layers entirely inside the guardrails (preset gradients, dark on-brand background, safe blend/opacity/blur ranges). Bound to the toolbar Randomize button and the global `R` shortcut (no modifiers, ignored while typing in form fields). |
 | `reset()` | Replace with a fresh `createArtwork()`. |
 
 Guardrails are evaluated in the components (memoised per `artwork` reference)
@@ -397,7 +406,7 @@ collapses to stacked panes under Tailwind's `lg` breakpoint for mobile.
 
 | Component | Responsibility |
 | --- | --- |
-| `Toolbar.tsx` | Aspect presets, artwork settings popover (background/vignette/grain), Reset, and **Export PNG — disabled until `isCompliant()`** (the hard-guardrail enforcement point). |
+| `Toolbar.tsx` | Aspect presets, artwork settings popover (background/vignette/grain), Randomize (button + global `R` shortcut), Reset, and **Export PNG — disabled until `isCompliant()`** (the hard-guardrail enforcement point). |
 | `EditorCanvas.tsx` | Subscribes to the whole artwork; repaints via `requestAnimationFrame` so slider drags stay smooth. Measures its stage (ResizeObserver) and draws at displayed size × `devicePixelRatio` (capped at preset resolution); the renderer scales effect radii so the preview matches the export. |
 | `LayerPanel.tsx` | The stack, rendered **top-of-stack first** (reversed). Visibility toggle, select, reorder, duplicate, delete; add is capped at `maxLayers`. |
 | `ControlPanel.tsx` | The inspector for the selected layer. Every editable variable wired straight to `updateLayer` — no local state. |

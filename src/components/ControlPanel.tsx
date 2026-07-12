@@ -11,6 +11,8 @@ import { selectSelectedLayer, useEditorStore } from "@/state/store";
 import { Select } from "./controls/Select";
 import { Slider, asDeg, asPercent, asPx } from "./controls/Slider";
 import { SwatchPicker } from "./controls/SwatchPicker";
+import { Switch } from "@/components/ui/switch";
+import { ScrollArea } from "@/components/ui/scroll-area";
 
 /**
  * Property inspector for the selected layer. Every editable variable from the
@@ -24,7 +26,7 @@ export function ControlPanel() {
 
   if (!layer) {
     return (
-      <div className="p-4 text-sm text-ink-dim">
+      <div className="p-4 text-sm text-muted-foreground">
         Select a layer to edit its properties.
       </div>
     );
@@ -34,8 +36,9 @@ export function ControlPanel() {
     updateLayer(layer.id, patch);
 
   return (
-    <div className="scroll-thin flex h-full flex-col gap-5 overflow-y-auto p-4">
-      <Section title="Form">
+    <ScrollArea className="h-full">
+      <div className="flex flex-col gap-5 p-4">
+        <Section title="Form">
         <Select<StructureKind>
           label="Structure"
           value={layer.structure}
@@ -103,7 +106,7 @@ export function ControlPanel() {
               onClick={() =>
                 set({ gradient: preset.stops.map((s) => ({ ...s })) })
               }
-              className="rounded-md border border-panel-line px-2 py-1 text-xs text-ink-dim hover:border-accent hover:text-ink"
+              className="rounded-md border border-border px-2 py-1 text-xs text-muted-foreground hover:border-primary hover:text-foreground"
               style={{
                 backgroundImage: `linear-gradient(90deg, ${preset.stops
                   .map((s) => `${s.color} ${s.position * 100}%`)
@@ -230,7 +233,8 @@ export function ControlPanel() {
           </>
         )}
       </Section>
-    </div>
+      </div>
+    </ScrollArea>
   );
 }
 
@@ -243,7 +247,7 @@ function Section({
 }) {
   return (
     <section className="flex flex-col gap-3">
-      <h3 className="text-xs font-semibold uppercase tracking-widest text-ink-dim">
+      <h3 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
         {title}
       </h3>
       {children}
@@ -261,21 +265,9 @@ function Toggle({
   onChange: (v: boolean) => void;
 }) {
   return (
-    <label className="flex cursor-pointer items-center justify-between text-sm text-ink">
+    <label className="flex cursor-pointer items-center justify-between text-sm text-foreground">
       <span>{label}</span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        onClick={() => onChange(!checked)}
-        className={`h-5 w-9 rounded-full transition ${checked ? "bg-accent" : "bg-panel-line"}`}
-      >
-        <span
-          className={`block h-4 w-4 translate-y-0.5 rounded-full bg-white transition ${
-            checked ? "translate-x-4" : "translate-x-0.5"
-          }`}
-        />
-      </button>
+      <Switch checked={checked} onCheckedChange={onChange} />
     </label>
   );
 }

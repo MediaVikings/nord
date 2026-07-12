@@ -3,6 +3,8 @@
 import { useMemo } from "react";
 import { errorsOf, evaluate, warningsOf } from "@/lib/editor/guardrails";
 import { useEditorStore } from "@/state/store";
+import { Badge } from "@/components/ui/badge";
+import { ScrollArea } from "@/components/ui/scroll-area";
 
 /**
  * Guardrail readout. Re-evaluates on every artwork change and lists blocking
@@ -18,50 +20,46 @@ export function GuardrailPanel() {
   const warnings = warningsOf(violations);
 
   return (
-    <div className="border-t border-panel-line p-3">
+    <div className="border-t border-border p-3">
       <div className="mb-2 flex items-center justify-between">
-        <h3 className="text-xs font-semibold uppercase tracking-widest text-ink-dim">
+        <h3 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
           Guardrails
         </h3>
-        <span
-          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
-            errors.length
-              ? "bg-rose-500/20 text-rose-300"
-              : "bg-emerald-500/20 text-emerald-300"
-          }`}
-        >
+        <Badge variant={errors.length ? "destructive" : "default"}>
           {errors.length ? `${errors.length} blocking` : "Compliant"}
-        </span>
+        </Badge>
       </div>
 
       {violations.length === 0 ? (
-        <p className="text-xs text-ink-dim">
+        <p className="text-xs text-muted-foreground">
           All checks pass. Artwork is ready to export.
         </p>
       ) : (
-        <ul className="scroll-thin flex max-h-40 flex-col gap-1.5 overflow-y-auto">
-          {[...errors, ...warnings].map((v, i) => (
-            <li key={`${v.code}-${i}`}>
-              <button
-                type="button"
-                disabled={!v.layerId}
-                onClick={() => v.layerId && selectLayer(v.layerId)}
-                className={`flex w-full items-start gap-2 rounded px-1 text-left text-xs ${
-                  v.layerId ? "hover:bg-panel-raised" : "cursor-default"
-                }`}
-              >
-                <span
-                  className={
-                    v.severity === "error" ? "text-rose-400" : "text-amber-400"
-                  }
+        <ScrollArea className="max-h-40">
+          <ul className="flex flex-col gap-1.5 pr-3">
+            {[...errors, ...warnings].map((v, i) => (
+              <li key={`${v.code}-${i}`}>
+                <button
+                  type="button"
+                  disabled={!v.layerId}
+                  onClick={() => v.layerId && selectLayer(v.layerId)}
+                  className={`flex w-full items-start gap-2 rounded px-1 text-left text-xs ${
+                    v.layerId ? "hover:bg-muted" : "cursor-default"
+                  }`}
                 >
-                  {v.severity === "error" ? "✕" : "!"}
-                </span>
-                <span className="text-ink-dim">{v.message}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+                  <span
+                    className={
+                      v.severity === "error" ? "text-destructive" : "text-amber-500"
+                    }
+                  >
+                    {v.severity === "error" ? "✕" : "!"}
+                  </span>
+                  <span className="text-muted-foreground">{v.message}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </ScrollArea>
       )}
     </div>
   );

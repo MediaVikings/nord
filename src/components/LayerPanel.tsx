@@ -2,6 +2,8 @@
 
 import { LIMITS } from "@/lib/editor/guardrails";
 import { useEditorStore } from "@/state/store";
+import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
 
 /**
  * Layer stack list. Rendered top-of-stack first (matching how the artwork reads
@@ -23,22 +25,24 @@ export function LayerPanel() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between border-b border-panel-line px-3 py-2">
-        <h2 className="text-xs font-semibold uppercase tracking-widest text-ink-dim">
+      <div className="flex items-center justify-between border-b border-border px-3 py-2">
+        <h2 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
           Layers
         </h2>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="sm"
           onClick={addLayer}
           disabled={atMax}
-          className="rounded px-2 py-1 text-xs text-accent disabled:cursor-not-allowed disabled:text-ink-dim"
+          className="h-auto px-2 py-1 text-xs text-primary"
           title={atMax ? `Max ${LIMITS.maxLayers} layers` : "Add layer"}
         >
           + Add
-        </button>
+        </Button>
       </div>
 
-      <ul className="scroll-thin flex-1 overflow-y-auto p-2">
+      <ScrollArea className="flex-1">
+        <ul className="flex flex-col p-2">
         {ordered.map((layer) => {
           const selected = layer.id === selectedLayerId;
           return (
@@ -55,8 +59,8 @@ export function LayerPanel() {
                 }}
                 className={`group mb-1 flex items-center gap-2 rounded-md px-2 py-2 text-sm transition ${
                   selected
-                    ? "bg-panel-raised ring-1 ring-accent"
-                    : "hover:bg-panel-raised"
+                    ? "bg-muted ring-1 ring-primary"
+                    : "hover:bg-muted"
                 }`}
               >
                 <button
@@ -66,16 +70,16 @@ export function LayerPanel() {
                     e.stopPropagation();
                     updateLayer(layer.id, { visible: !layer.visible });
                   }}
-                  className={`text-xs ${layer.visible ? "text-ink" : "text-ink-dim"}`}
+                  className={`text-xs ${layer.visible ? "text-foreground" : "text-muted-foreground"}`}
                 >
                   {layer.visible ? "●" : "○"}
                 </button>
                 <span
-                  className={`flex-1 truncate ${layer.visible ? "text-ink" : "text-ink-dim line-through"}`}
+                  className={`flex-1 truncate ${layer.visible ? "text-foreground" : "text-muted-foreground line-through"}`}
                 >
                   {layer.name}
                 </span>
-                <span className="text-[10px] uppercase text-ink-dim">
+                <span className="text-[10px] uppercase text-muted-foreground">
                   {layer.structure}
                 </span>
                 <div
@@ -109,7 +113,8 @@ export function LayerPanel() {
             </li>
           );
         })}
-      </ul>
+        </ul>
+      </ScrollArea>
     </div>
   );
 }
@@ -124,17 +129,18 @@ function IconBtn({
   children: React.ReactNode;
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
+      size="icon"
       aria-label={label}
       title={label}
       onClick={(e) => {
         e.stopPropagation();
         onClick();
       }}
-      className="rounded px-1 text-xs text-ink-dim hover:text-ink"
+      className="h-6 w-6 text-xs text-muted-foreground hover:text-foreground"
     >
       {children}
-    </button>
+    </Button>
   );
 }

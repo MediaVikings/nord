@@ -12,6 +12,7 @@
 import { create } from "zustand";
 import { createArtwork, createLayer } from "@/lib/editor/defaults";
 import { LIMITS } from "@/lib/editor/guardrails";
+import { randomizeArtwork } from "@/lib/editor/randomize";
 import type { Artwork, Layer } from "@/lib/editor/types";
 
 interface EditorState {
@@ -30,6 +31,7 @@ interface EditorState {
   duplicateLayer: (id: string) => void;
   updateLayer: (id: string, patch: Partial<Layer>) => void;
   moveLayer: (id: string, direction: "up" | "down") => void;
+  randomize: () => void;
   reset: () => void;
 }
 
@@ -107,6 +109,15 @@ export const useEditorStore = create<EditorState>((set) => {
         if (target < 0 || target >= layers.length) return s;
         [layers[index], layers[target]] = [layers[target], layers[index]];
         return { artwork: withLayers(s.artwork, layers) };
+      }),
+
+    randomize: () =>
+      set((s) => {
+        const artwork = randomizeArtwork(s.artwork);
+        return {
+          artwork,
+          selectedLayerId: artwork.layers[artwork.layers.length - 1]?.id ?? null,
+        };
       }),
 
     reset: () => {

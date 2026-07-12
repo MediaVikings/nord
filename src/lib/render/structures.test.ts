@@ -51,6 +51,20 @@ describe("generateField", () => {
     expect(field[centreIdx]).toBeCloseTo(max, 1);
   });
 
+  it.each(["hexagon", "triangle", "diamond", "star", "cross"] as const)(
+    "%s silhouette is bright inside and empty in the far corner",
+    (structure) => {
+      const layer = createLayer({ structure, size: 0.5 });
+      const w = 64;
+      const h = 64;
+      const field = generateField(layer, { width: w, height: h });
+      const centre = field[(h / 2) * w + w / 2];
+      const corner = field[0];
+      expect(centre).toBeGreaterThan(0.3);
+      expect(corner).toBe(0);
+    },
+  );
+
   it("clamps degenerate sizes instead of dividing by zero", () => {
     const field = generateField(createLayer({ size: 0 }), SIZE);
     for (const v of field) expect(Number.isFinite(v)).toBe(true);

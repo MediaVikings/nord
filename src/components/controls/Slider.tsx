@@ -1,5 +1,7 @@
 "use client";
 
+import { Slider as ShadcnSlider } from "@/components/ui/slider";
+
 interface SliderProps {
   label: string;
   value: number;
@@ -23,21 +25,20 @@ export function Slider({
 }: SliderProps) {
   return (
     <label className="block select-none">
-      <div className="mb-1 flex items-baseline justify-between">
-        <span className="text-xs uppercase tracking-wide text-ink-dim">
+      <div className="mb-2 flex items-baseline justify-between">
+        <span className="text-xs uppercase tracking-wide text-muted-foreground">
           {label}
         </span>
-        <span className="text-xs tabular-nums text-ink">
+        <span className="text-xs tabular-nums text-foreground">
           {format ? format(value) : value.toFixed(2)}
         </span>
       </div>
-      <input
-        type="range"
+      <ShadcnSlider
         min={min}
         max={max}
         step={step}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
+        value={[value]}
+        onValueChange={(vals) => onChange(Array.isArray(vals) ? vals[0] : (vals as unknown as number))}
       />
     </label>
   );
