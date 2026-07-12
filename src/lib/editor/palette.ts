@@ -139,8 +139,11 @@ export function luminance(rgb: Rgb): number {
 
 /** WCAG contrast ratio between two colours, 1 (identical) .. 21 (black/white). */
 export function contrastRatio(a: Rgb, b: Rgb): number {
-  const la = luminance(a);
-  const lb = luminance(b);
+  return contrastRatioFromLuminance(luminance(a), luminance(b));
+}
+
+/** WCAG contrast ratio from two pre-computed relative luminances. */
+export function contrastRatioFromLuminance(la: number, lb: number): number {
   const [hi, lo] = la >= lb ? [la, lb] : [lb, la];
   return (hi + 0.05) / (lo + 0.05);
 }

@@ -10,6 +10,7 @@
 
 import {
   contrastRatio,
+  contrastRatioFromLuminance,
   hexToRgb,
   isOnBrand,
   isOnBrandRgb,
@@ -172,7 +173,7 @@ function checkLayer(layer: Layer, background: string): Violation[] {
     const peak = peakLayerLuminance(layer);
     if (bg) {
       const bgLum = luminance(bg);
-      const ratio = (Math.max(peak, bgLum) + 0.05) / (Math.min(peak, bgLum) + 0.05);
+      const ratio = contrastRatioFromLuminance(peak, bgLum);
       if (ratio < LIMITS.minBackgroundContrast) {
         out.push({
           code: "contrast/low-vs-background",

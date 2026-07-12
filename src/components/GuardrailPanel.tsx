@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import { errorsOf, evaluate, warningsOf } from "@/lib/editor/guardrails";
 import { useEditorStore } from "@/state/store";
 
@@ -12,7 +13,7 @@ export function GuardrailPanel() {
   const artwork = useEditorStore((s) => s.artwork);
   const selectLayer = useEditorStore((s) => s.selectLayer);
 
-  const violations = evaluate(artwork);
+  const violations = useMemo(() => evaluate(artwork), [artwork]);
   const errors = errorsOf(violations);
   const warnings = warningsOf(violations);
 

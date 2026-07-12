@@ -18,7 +18,7 @@ import {
   type Artwork,
   type Layer,
 } from "../editor/types";
-import { hexToRgb } from "../editor/palette";
+import { hexToRgb, luminance } from "../editor/palette";
 import { applyGradientMap, buildLut } from "./gradientMap";
 import { generateField } from "./structures";
 
@@ -111,7 +111,7 @@ function brightestStop(layer: Layer): string {
   for (const stop of layer.gradient) {
     const rgb = hexToRgb(stop.color);
     if (!rgb) continue;
-    const lum = rgb.r + rgb.g + rgb.b;
+    const lum = luminance(rgb);
     if (lum > bestLum) {
       bestLum = lum;
       best = stop.color;
@@ -188,6 +188,10 @@ export function renderArtwork(
     // Glow: an additive, blurred copy drawn beneath the crisp layer.
     if (layer.glow.enabled && layer.glow.intensity > 0) {
       ctx.save();
+      // The glow inherits the shadow set above; clear it so an enabled
+      // shadow is drawn once (by the crisp layer), not doubled by the glow.
+      ctx.shadowColor = "transparent";
+      ctx.shadowBlur = 0;
       ctx.globalCompositeOperation = "lighter";
       ctx.globalAlpha = layer.opacity * layer.glow.intensity;
       ctx.filter = `blur(${layer.glow.radius * px}px)`;
@@ -204,7 +208,7 @@ export function renderArtwork(
   if (artwork.grain > 0) applyGrain(ctx, width, height, artwork.grain);
 }
 
-/** Re-colour a layer canvas by multiplying it with a solid tint (for glow). */
+/** Fill a layer's alpha silhouette with a solid colour via source-in (for glow). */
 function tintCanvas(src: HTMLCanvasElement, color: string): HTMLCanvasElement {
   const out = makeCanvas(src.width, src.height);
   const ctx = out.getContext("2d")!;
@@ -294,23 +298,8 @@ function pseudoNoise(i: number): number {
 }
 
 function toCompositeOp(blend: Layer["blend"]): GlobalCompositeOperation {
-  switch (blend) {
-    case "screen":
-      return "screen";
-    case "lighten":
-      return "lighten";
-    case "color-dodge":
-      return "color-dodge";
-    case "overlay":
-      return "overlay";
-    case "soft-light":
-      return "soft-light";
-    case "multiply":
-      return "multiply";
-    case "normal":
-    default:
-      return "source-over";
-  }
+  // Every BlendMode except "normal" is already a valid composite-op name.
+  return blend === "normal" ? "source-over" : blend;
 }
 
 /** Export the current artwork as a PNG data URL at full preset resolution. */

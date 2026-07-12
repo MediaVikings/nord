@@ -36,6 +36,37 @@ describe("buildLut", () => {
     expect(lut.data[0]).toBe(0x4c);
     expect(lut.data[255 * 3]).toBe(0x4c);
   });
+
+  it("handles an empty gradient as all black", () => {
+    const lut = buildLut([]);
+    expect(lut.data.every((v) => v === 0)).toBe(true);
+  });
+
+  it("handles duplicate stop positions without dividing by zero", () => {
+    const lut = buildLut([
+      { color: "#000000", position: 0.5 },
+      { color: "#ffffff", position: 0.5 },
+    ]);
+    for (const v of lut.data) expect(Number.isFinite(v)).toBe(true);
+  });
+
+  it("extends endpoint colours when stops do not span 0..1", () => {
+    const lut = buildLut([
+      { color: "#000000", position: 0.4 },
+      { color: "#ffffff", position: 0.6 },
+    ]);
+    expect(lut.data[0]).toBe(0); // below the first stop -> first colour
+    expect(lut.data[255 * 3]).toBe(255); // above the last stop -> last colour
+  });
+
+  it("clamps out-of-range stop positions", () => {
+    const lut = buildLut([
+      { color: "#000000", position: -1 },
+      { color: "#ffffff", position: 1.5 },
+    ]);
+    expect(lut.data[0]).toBe(0);
+    expect(lut.data[255 * 3]).toBe(255);
+  });
 });
 
 describe("applyGradientMap", () => {

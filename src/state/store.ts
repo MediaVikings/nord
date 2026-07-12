@@ -11,7 +11,6 @@
 
 import { create } from "zustand";
 import { createArtwork, createLayer } from "@/lib/editor/defaults";
-import { evaluate, type Violation } from "@/lib/editor/guardrails";
 import { LIMITS } from "@/lib/editor/guardrails";
 import type { Artwork, Layer } from "@/lib/editor/types";
 
@@ -32,16 +31,13 @@ interface EditorState {
   updateLayer: (id: string, patch: Partial<Layer>) => void;
   moveLayer: (id: string, direction: "up" | "down") => void;
   reset: () => void;
-
-  // derived
-  violations: () => Violation[];
 }
 
 function withLayers(artwork: Artwork, layers: Layer[]): Artwork {
   return { ...artwork, layers };
 }
 
-export const useEditorStore = create<EditorState>((set, get) => {
+export const useEditorStore = create<EditorState>((set) => {
   const initial = createArtwork();
   return {
     artwork: initial,
@@ -120,8 +116,6 @@ export const useEditorStore = create<EditorState>((set, get) => {
         selectedLayerId: artwork.layers[artwork.layers.length - 1]?.id ?? null,
       });
     },
-
-    violations: () => evaluate(get().artwork),
   };
 });
 

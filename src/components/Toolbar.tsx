@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { isCompliant } from "@/lib/editor/guardrails";
 import { exportPng } from "@/lib/render/renderer";
 import type { AspectPreset } from "@/lib/editor/types";
@@ -26,7 +26,7 @@ export function Toolbar() {
   const reset = useEditorStore((s) => s.reset);
   const [showSettings, setShowSettings] = useState(false);
 
-  const compliant = isCompliant(artwork);
+  const compliant = useMemo(() => isCompliant(artwork), [artwork]);
 
   const handleExport = () => {
     if (!compliant) return;

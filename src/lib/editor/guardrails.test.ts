@@ -72,4 +72,128 @@ describe("guardrails", () => {
       evaluate(artwork).some((v) => v.code === "opacity/near-zero"),
     ).toBe(true);
   });
+
+  it("blocks export when every visible layer is effectively transparent", () => {
+    const artwork = baseArtwork();
+    artwork.layers.forEach((l) => (l.opacity = 0));
+    expect(
+      evaluate(artwork).some((v) => v.code === "layers/none-visible"),
+    ).toBe(true);
+    expect(isCompliant(artwork)).toBe(false);
+  });
+
+  it("flags an off-brand glow colour as a blocking error", () => {
+    const artwork = baseArtwork();
+    artwork.layers[0].glow = {
+      enabled: true,
+      radius: 40,
+      intensity: 0.5,
+      color: "#00ff00",
+    };
+    const violations = evaluate(artwork);
+    expect(violations.some((v) => v.code === "palette/off-brand-glow")).toBe(
+      true,
+    );
+    expect(isCompliant(artwork)).toBe(false);
+  });
+
+  it("allows an enabled glow with the default (gradient-derived) colour", () => {
+    const artwork = baseArtwork();
+    artwork.layers[0].glow = {
+      enabled: true,
+      radius: 40,
+      intensity: 0.5,
+      color: "",
+    };
+    expect(
+      evaluate(artwork).some((v) => v.code === "palette/off-brand-glow"),
+    ).toBe(false);
+  });
+
+  it("flags an off-brand or unparseable shadow colour on enabled shadows", () => {
+    const artwork = baseArtwork();
+    artwork.layers[0].shadow = {
+      enabled: true,
+      blur: 32,
+      offsetX: 0,
+      offsetY: 18,
+      color: "#00ff00",
+    };
+    expect(
+      evaluate(artwork).some((v) => v.code === "palette/off-brand-shadow"),
+    ).toBe(true);
+
+    artwork.layers[0].shadow.color = "not-a-colour";
+    expect(
+      evaluate(artwork).some((v) => v.code === "palette/off-brand-shadow"),
+    ).toBe(true);
+  });
+
+  it("accepts the default near-Void rgba shadow", () => {
+    const artwork = baseArtwork();
+    artwork.layers[0].shadow.enabled = true; // default rgba(5,7,13,0.55)
+    expect(
+      evaluate(artwork).some((v) => v.code === "palette/off-brand-shadow"),
+    ).toBe(false);
+  });
+
+  it("warns on excessive vignette and per-layer blur", () => {
+    const artwork = baseArtwork();
+    artwork.vignette = LIMITS.maxVignette + 0.05;
+    artwork.layers[0].blur = LIMITS.maxBlur + 1;
+    const violations = evaluate(artwork);
+    expect(
+      violations.find((v) => v.code === "vignette/excessive")?.severity,
+    ).toBe("warning");
+    expect(violations.find((v) => v.code === "blur/excessive")?.severity).toBe(
+      "warning",
+    );
+    expect(isCompliant(artwork)).toBe(true);
+  });
+
+  it("warns when a layer barely separates from the background", () => {
+    const artwork = baseArtwork();
+    // Void-on-Void: gradient peaks at the background colour itself.
+    artwork.layers[1].gradient = [
+      { color: "#05070d", position: 0 },
+      { color: "#0d1117", position: 1 },
+    ];
+    expect(
+      evaluate(artwork).some(
+        (v) =>
+          v.code === "contrast/low-vs-background" &&
+          v.layerId === artwork.layers[1].id,
+      ),
+    ).toBe(true);
+  });
+
+  it("errors on NaN and out-of-range layer values", () => {
+    const artwork = baseArtwork();
+    artwork.layers[0].opacity = Number.NaN;
+    artwork.layers[1].blur = -5;
+    const violations = evaluate(artwork);
+    const invalid = violations.filter((v) => v.code === "state/invalid-value");
+    expect(invalid.length).toBe(2);
+    expect(invalid.every((v) => v.severity === "error")).toBe(true);
+    expect(isCompliant(artwork)).toBe(false);
+  });
+
+  it("errors on out-of-range gradient stop positions", () => {
+    const artwork = baseArtwork();
+    artwork.layers[0].gradient[0].position = 1.5;
+    expect(
+      evaluate(artwork).some((v) => v.code === "state/invalid-value"),
+    ).toBe(true);
+  });
+
+  it("errors on non-finite artwork-level values", () => {
+    const artwork = baseArtwork();
+    artwork.grain = Number.NaN;
+    expect(
+      evaluate(artwork).some(
+        (v) => v.code === "state/invalid-value" && !v.layerId,
+      ),
+    ).toBe(true);
+    expect(isCompliant(artwork)).toBe(false);
+  });
 });
